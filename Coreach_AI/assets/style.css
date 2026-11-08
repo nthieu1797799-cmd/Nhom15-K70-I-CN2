@@ -1,0 +1,207 @@
+
+/* =================================
+   COREACH AI - MODERN MIX
+================================= */
+
+:root {
+    --primary: #6C63FF;
+    --primary-hover: #554CE8;
+    --sidebar: #20243A;
+    --background: #F5F6FA;
+    --white: #FFFFFF;
+    --text: #252A41;
+    --muted: #7A8197;
+    --border: #E8EAF1;
+}
+
+/* =================================
+   MAIN BACKGROUND
+================================= */
+
+.stApp {
+    background: var(--background) !important;
+}
+
+[data-testid="stMain"] {
+    background: var(--background) !important;
+}
+
+[data-testid="stMainBlockContainer"] {
+    padding-top: 2rem;
+    max-width: 1250px;
+}
+
+/* =================================
+   SIDEBAR
+================================= */
+
+[data-testid="stSidebar"] {
+    background: var(--sidebar) !important;
+}
+
+[data-testid="stSidebar"] > div {
+    background: var(--sidebar) !important;
+}
+
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] span,
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3 {
+    color: #FFFFFF !important;
+}
+
+[data-testid="stSidebar"] hr {
+    border-color: #3A405A !important;
+}
+
+/* Sidebar links */
+
+[data-testid="stSidebar"] a {
+    border-radius: 8px;
+    transition: 0.2s;
+}
+
+[data-testid="stSidebar"] a:hover {
+    background: #343A57 !important;
+}
+
+/* =================================
+   HEADINGS
+================================= */
+
+h1, h2, h3 {
+    color: var(--text) !important;
+    font-weight: 700 !important;
+}
+
+p {
+    color: var(--text);
+}
+
+/* =================================
+   METRIC CARDS
+================================= */
+
+[data-testid="stMetric"] {
+    background: var(--white) !important;
+    padding: 20px !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.03);
+}
+
+[data-testid="stMetricLabel"] {
+    color: var(--muted) !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: var(--primary) !important;
+    font-weight: 700 !important;
+}
+
+/* =================================
+   FUNCTION CARDS
+================================= */
+
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: var(--white) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 14px !important;
+    padding: 12px !important;
+    transition: 0.25s ease;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"]:hover {
+    border-color: var(--primary) !important;
+    box-shadow: 0 5px 18px rgba(108,99,255,0.10);
+}
+
+/* =================================
+   BUTTONS
+================================= */
+
+.stButton > button {
+    background: var(--primary) !important;
+    color: white !important;
+    border: none !important;
+    border-radius: 9px !important;
+    font-weight: 600 !important;
+    transition: 0.2s ease;
+}
+
+.stButton > button:hover {
+    background: var(--primary-hover) !important;
+    transform: translateY(-2px);
+}
+
+/* =================================
+   PAGE LINKS
+================================= */
+
+.stPageLink a {
+    border-radius: 9px !important;
+    transition: 0.2s ease;
+}
+
+.stPageLink a:hover {
+    background: #EEEDFF !important;
+}
+
+/* =================================
+   INPUT FIELDS
+================================= */
+
+.stTextInput input,
+.stTextArea textarea {
+    background: white !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 9px !important;
+}
+
+.stTextInput input:focus,
+.stTextArea textarea:focus {
+    border-color: var(--primary) !important;
+}
+
+/* =================================
+   FILE UPLOADER
+================================= */
+
+[data-testid="stFileUploader"] {
+    background: white !important;
+    border: 1px dashed #B9B5E8 !important;
+    border-radius: 12px !important;
+    padding: 12px !important;
+}
+
+/* =================================
+   ALERTS
+================================= */
+
+[data-testid="stAlert"] {
+    border-radius: 10px !important;
+}
+
+/* =================================
+   DIVIDERS
+================================= */
+
+hr {
+    border-color: var(--border) !important;
+}
+
+/* =================================
+   RESPONSIVE
+================================= */
+
+@media (max-width: 768px) {
+    [data-testid="stMainBlockContainer"] {
+        padding: 1rem !important;
+    }
+
+    h1 {
+        font-size: 1.6rem !important;
+    }
+}
