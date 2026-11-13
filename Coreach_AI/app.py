@@ -1,6 +1,24 @@
 
-import streamlit as st
+import os
+import subprocess
+import sys
 from pathlib import Path
+
+import streamlit as st
+from streamlit import runtime
+
+
+if __name__ == "__main__" and not runtime.exists():
+    app_path = Path(__file__).resolve()
+    os.environ.setdefault(
+        "HF_HOME", str(app_path.parents[1] / ".cache" / "huggingface")
+    )
+    try:
+        raise SystemExit(subprocess.call(
+            [sys.executable, "-m", "streamlit", "run", str(app_path), *sys.argv[1:]]
+        ))
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
 
 # =================================
 # PAGE CONFIGURATION
@@ -14,7 +32,7 @@ st.set_page_config(
 )
 
 # =================================
-# LOAD CSS
+# LOAD CSS 
 # =================================
 
 def load_css():
