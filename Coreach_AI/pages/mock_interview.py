@@ -36,7 +36,7 @@ st.subheader("Interview Room")
 
 with st.container(border=True):
     st.markdown("### 🤖 AI Interviewer")
-    st.info("Hello! Welcome to your mock interview. Are you ready?")
+    st.info("Welcome guy! ready?")
 
     st.text_area(
         "Your Answer",
@@ -50,6 +50,6 @@ with st.container(border=True):
         st.button("🎙️ Start Recording", use_container_width=True)
 
     with col2:
-        st.button("➡️ Next Question", use_container_width=True)
+        st.button("Next Question", use_container_width=True)
 
 st.caption("Voice recording and AI interview features are coming soon.")
