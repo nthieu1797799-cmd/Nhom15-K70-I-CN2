@@ -35,20 +35,20 @@ load_css()
 dashboard = st.Page(
     "pages/dashboard.py",
     title="Dashboard",
-    icon="🏠",
+    icon=":material/home:",
     default=True
 )
 
 cv_screening = st.Page(
     "pages/cv_screening.py",
     title="CV Screening",
-    icon="📄"
+    icon=":material/description:"
 )
 
 cv_analysis = st.Page(
     "pages/cv_analysis.py",
     title="CV Analysis",
-    icon="🔍"
+    icon=":material/search:"
 )
 
 mock_interview = st.Page(
@@ -60,7 +60,7 @@ mock_interview = st.Page(
 interview_report = st.Page(
     "pages/interview_report.py",
     title="Interview Report",
-    icon="📊"
+    icon=":material/assessment:"
 )
 
 # =================================
@@ -91,18 +91,19 @@ with st.sidebar:
 
     st.subheader("WORKSPACE")
 
-    st.page_link(dashboard, label="Dashboard", icon="🏠")
-    st.page_link(cv_screening, label="CV Screening", icon="📄")
-    st.page_link(cv_analysis, label="CV Analysis", icon="🔍")
+    st.page_link(dashboard, label="Dashboard", icon=":material/home:")
+    st.page_link(cv_screening, label="CV Screening", icon=":material/description:")
+    st.page_link(cv_analysis, label="CV Analysis", icon=":material/search:")
     st.page_link(mock_interview, label="Mock Interview", icon="🎙️")
-    st.page_link(interview_report, label="Interview Report", icon="📊")
+    st.page_link(interview_report, label="Interview Report", icon=":material/assessment:")
 
     st.divider()
 
     st.subheader("SETTINGS")
 
     st.button(
-        "⚙️ Settings",
+        "Settings",
+        icon=":material/settings:",
         use_container_width=True
     )
 
