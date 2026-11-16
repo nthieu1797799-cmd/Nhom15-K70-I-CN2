@@ -11,7 +11,7 @@ with open(css_path, "r", encoding="utf-8") as f:
         unsafe_allow_html=True
     )
 
-st.title("📄 CV Screening")
+st.title(":material/description: CV Screening")
 st.write("Evaluate your CV against a Job Description.")
 
 st.divider()
