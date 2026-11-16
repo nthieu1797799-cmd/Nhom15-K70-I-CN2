@@ -11,7 +11,7 @@ with open(css_path, "r", encoding="utf-8") as f:
         unsafe_allow_html=True
     )
 
-st.title("📊 Interview Report")
+st.title(":material/assessment: Interview Report")
 st.write("Review your mock interview performance.")
 
 st.divider()
