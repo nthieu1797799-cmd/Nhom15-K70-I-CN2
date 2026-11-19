@@ -1,20 +1,40 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import streamlit as st
-from pathlib import Path
+from streamlit import runtime
+
+
+if __name__ == "__main__" and not runtime.exists():
+    app_path = Path(__file__).resolve()
+    os.environ.setdefault(
+        "HF_HOME", str(app_path.parents[1] / ".cache" / "huggingface")
+    )
+    try:
+        raise SystemExit(subprocess.call(
+            [sys.executable, "-m", "streamlit", "run", str(app_path), *sys.argv[1:]]
+        ))
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
 
 # =================================
 # PAGE CONFIGURATION
 # =================================
 
+icon_path = Path(__file__).resolve().parent / "assets" / "code_icon.svg"
+icon_svg = icon_path.read_text(encoding="utf-8")
+
 st.set_page_config(
     page_title="Coreach AI",
-    page_icon="🧠",
+    page_icon=str(icon_path),
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
 # =================================
-# LOAD CSS
+# LOAD CSS 
 # =================================
 
 def load_css():
@@ -54,7 +74,7 @@ cv_analysis = st.Page(
 mock_interview = st.Page(
     "pages/mock_interview.py",
     title="Mock Interview",
-    icon="🎙️"
+    icon=":material/mic:"
 )
 
 interview_report = st.Page(
@@ -84,7 +104,11 @@ current_page = st.navigation(
 
 with st.sidebar:
 
-    st.title("🧠 Coreach AI")
+    st.markdown(
+        f'<div class="brand-lockup">{icon_svg}'
+        '<span>Coreach AI</span></div>',
+        unsafe_allow_html=True,
+    )
     st.caption("AI Career Assistant")
 
     st.divider()
@@ -94,7 +118,7 @@ with st.sidebar:
     st.page_link(dashboard, label="Dashboard", icon=":material/home:")
     st.page_link(cv_screening, label="CV Screening", icon=":material/description:")
     st.page_link(cv_analysis, label="CV Analysis", icon=":material/search:")
-    st.page_link(mock_interview, label="Mock Interview", icon="🎙️")
+    st.page_link(mock_interview, label="Mock Interview", icon=":material/mic:")
     st.page_link(interview_report, label="Interview Report", icon=":material/assessment:")
 
     st.divider()
