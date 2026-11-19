@@ -87,7 +87,7 @@ with col1:
 with col2:
 
     with st.container(border=True):
-        st.subheader("🎙️ Mock Interview")
+        st.subheader(":material/mic: Mock Interview")
 
         st.write(
             "Practice answering interview questions "
