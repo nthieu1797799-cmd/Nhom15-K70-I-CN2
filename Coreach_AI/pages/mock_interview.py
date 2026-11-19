@@ -11,7 +11,7 @@ with open(css_path, "r", encoding="utf-8") as f:
         unsafe_allow_html=True
     )
 
-st.title("🎙️ Mock Interview")
+st.title(":material/mic: Mock Interview")
 st.write("Practice your interview skills with an AI interviewer.")
 
 st.divider()
@@ -47,7 +47,7 @@ with st.container(border=True):
     col1, col2 = st.columns(2)
 
     with col1:
-        st.button("🎙️ Start Recording", use_container_width=True)
+        st.button("Start Recording", use_container_width=True)
 
     with col2:
         st.button("Next Question", use_container_width=True)
