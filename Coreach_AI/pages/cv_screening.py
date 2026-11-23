@@ -1,11 +1,10 @@
-
 import streamlit as st
 from pathlib import Path
 
-import pymupdf
 from sentence_transformers import SentenceTransformer
-from utils.pdf_reader import PasswordProtectedError, extract_text
+
 from utils.matching import match_cv_jd
+from utils.pdf_reader import PasswordProtectedError, extract_text
 
 
 @st.cache_resource
@@ -31,7 +30,7 @@ col1, col2 = st.columns(2)
 with col1:
     st.subheader("Upload Your CV")
     cv_file = st.file_uploader(
-        "Choose your CV (PDF)",
+        "Choose your CV (PDF or image)",
         type=["pdf", "png", "jpg", "jpeg"]
     )
 
@@ -65,17 +64,18 @@ if st.button("Analyze", use_container_width=True):
         st.warning("Upload a CV and enter the job description.")
     else:
         try:
-            with pymupdf.open(stream=cv_file.getvalue(), filetype="pdf") as document:
-                if document.needs_pass:
-                    st.error("Upload a PDF without password protection.")
-                    st.stop()
-                cv_text = "\n".join(page.get_text(sort=True) for page in document)
-        except (RuntimeError, ValueError):
-            st.error("The PDF could not be read.")
+            with st.spinner("Reading CV..."):
+                cv_text = extract_text(cv_file.getvalue(), cv_file.name)
+        except PasswordProtectedError:
+            st.error("Upload a PDF without password protection.")
+            st.stop()
+        except Exception as e:
+            st.error("The file could not be read.")
+            st.caption(str(e))
             st.stop()
 
         if not cv_text.strip():
-            st.warning("The PDF contains no selectable text.")
+            st.warning("No text could be read from this file. Try a clearer image or another file.")
         else:
             try:
                 with st.spinner("Analyzing CV..."):
