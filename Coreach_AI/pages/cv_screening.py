@@ -5,6 +5,7 @@ from pathlib import Path
 import pymupdf
 from sentence_transformers import SentenceTransformer
 
+from utils.database import save_analysis
 from utils.matching import match_cv_jd
 
 
@@ -86,4 +87,18 @@ if st.button("🚀 Analyze CV", use_container_width=True):
                 st.error("Analysis failed. Check the input and model availability.")
             else:
                 st.success("Analysis complete.")
+                try:
+                    saved = save_analysis(
+                        cv_text, jd_text, job_position, company,
+                        st.session_state["match_result"],
+                    )
+                except ImportError:
+                    st.warning("Install mysql-connector-python to save results.")
+                except RuntimeError as error:
+                    st.warning(f"Result could not be saved ({error}).")
+                else:
+                    if saved:
+                        st.success("Result saved to MySQL.")
+                    else:
+                        st.info("Set COREACH_DB_USER and COREACH_DB_PASSWORD to save results.")
                 st.page_link("pages/cv_analysis.py", label="View CV Analysis →")
