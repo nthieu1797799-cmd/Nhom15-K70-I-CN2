@@ -2,6 +2,16 @@
 import streamlit as st
 from pathlib import Path
 
+import pymupdf
+from sentence_transformers import SentenceTransformer
+from utils.pdf_reader import PasswordProtectedError, extract_text
+from utils.matching import match_cv_jd
+
+
+@st.cache_resource
+def load_matching_model():
+    return SentenceTransformer("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
+
 # Load CSS
 css_path = Path(__file__).resolve().parents[1] / "assets" / "style.css"
 
@@ -22,7 +32,7 @@ with col1:
     st.subheader("Upload Your CV")
     cv_file = st.file_uploader(
         "Choose your CV (PDF)",
-        type=["pdf"]
+        type=["pdf", "png", "jpg", "jpeg"]
     )
 
 with col2:
@@ -47,6 +57,33 @@ company = st.text_input(
     placeholder="Enter company name..."
 )
 
-st.button("🚀 Analyze CV", use_container_width=True)
+st.caption("For best results, enter one job requirement per line.")
 
-st.caption("Analysis functionality is coming soon.")
+if st.button("Analyze", use_container_width=True):
+    st.session_state.pop("match_result", None)
+    if cv_file is None or not jd_text.strip():
+        st.warning("Upload a CV and enter the job description.")
+    else:
+        try:
+            with pymupdf.open(stream=cv_file.getvalue(), filetype="pdf") as document:
+                if document.needs_pass:
+                    st.error("Upload a PDF without password protection.")
+                    st.stop()
+                cv_text = "\n".join(page.get_text(sort=True) for page in document)
+        except (RuntimeError, ValueError):
+            st.error("The PDF could not be read.")
+            st.stop()
+
+        if not cv_text.strip():
+            st.warning("The PDF contains no selectable text.")
+        else:
+            try:
+                with st.spinner("Analyzing CV..."):
+                    st.session_state["match_result"] = match_cv_jd(
+                        cv_text, jd_text, load_matching_model()
+                    )
+            except (OSError, RuntimeError, ValueError):
+                st.error("Analysis failed. Check the input and model availability.")
+            else:
+                st.success("Analysis complete.")
+                st.page_link("pages/cv_analysis.py", label="View CV Analysis →")
