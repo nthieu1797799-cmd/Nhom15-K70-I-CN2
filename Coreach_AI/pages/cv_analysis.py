@@ -11,35 +11,30 @@ with open(css_path, "r", encoding="utf-8") as f:
         unsafe_allow_html=True
     )
 
-st.title(":material/search: CV Analysis")
+st.title(":material/search: Analysis")
 st.write("Review your CV evaluation and improvement suggestions.")
 
 st.divider()
 
-st.subheader("CV Match Score")
+result = st.session_state.get("match_result")
+if result is None:
+    st.info("Analyze a CV on the CV Screening page to see its results.")
+    st.page_link("pages/cv_screening.py", label="Go to CV Screening →")
+    st.stop()
 
-col1, col2, col3 = st.columns(3)
+st.metric("Overall Match", f"{result['overall_score']:g}%")
 
-col1.metric("Overall Match", "0%")
-col2.metric("Skills Match", "0%")
-col3.metric("Experience Match", "0%")
-
-st.divider()
-
-st.subheader("Skills Evaluation")
-
-col1, col2 = st.columns(2)
-
-with col1:
-    st.markdown("#### ✅ Matched Skills")
-    st.info("No data available yet.")
-
-with col2:
-    st.markdown("#### ⚠️ Missing Skills")
-    st.warning("No data available yet.")
-
-st.divider()
-
-st.subheader("CV Improvement Suggestions")
-
-st.info("Your CV improvement suggestions will appear here.")
+status_labels = {
+    "matched": "Matched",
+    "partial": "Insufficient evidence",
+    "missing": "Not found",
+}
+st.subheader("Reference CV Criteria")
+st.table([
+    {
+        "Template CV criterion": row["criterion"],
+        "Status": status_labels[row["status"]],
+        "Your CV evidence": row["evidence"] or "—",
+    }
+    for row in result["criteria"]
+])
