@@ -3,8 +3,10 @@ import streamlit as st
 from pathlib import Path
 
 import pymupdf
+from openai import OpenAIError
 from sentence_transformers import SentenceTransformer
 
+from utils.star_grading import GradingError, grade_cv
 from utils.matching import match_cv_jd
 
 
@@ -27,6 +29,7 @@ st.write("Evaluate your CV against a Job Description.")
 st.divider()
 
 col1, col2 = st.columns(2)
+
 
 with col1:
     st.subheader("Upload Your CV")
@@ -59,8 +62,10 @@ company = st.text_input(
 
 st.caption("For best results, enter one job requirement per line.")
 
+# screen + star
 if st.button("🚀 Analyze CV", use_container_width=True):
     st.session_state.pop("match_result", None)
+    st.session_state.pop("star_result", None)
     if cv_file is None or not jd_text.strip():
         st.warning("Upload a CV and enter the job description.")
     else:
@@ -78,12 +83,22 @@ if st.button("🚀 Analyze CV", use_container_width=True):
             st.warning("The PDF contains no selectable text.")
         else:
             try:
-                with st.spinner("Analyzing CV..."):
-                    st.session_state["match_result"] = match_cv_jd(
+                with st.spinner("Analyzing CV and preparing STAR review..."):
+                    match_result = match_cv_jd(
                         cv_text, jd_text, load_matching_model()
                     )
             except (OSError, RuntimeError, ValueError):
                 st.error("Analysis failed. Check the input and model availability.")
+                st.stop()
+
+            st.session_state["match_result"] = match_result
+            try:
+                with st.spinner("Grading CV with the STAR framework..."):
+                    st.session_state["star_result"] = grade_cv(
+                        cv_file.getvalue(), cv_file.name
+                    )
+            except (GradingError, OpenAIError) as error:
+                st.error(f"CV match complete, but STAR grading failed: {error}")
             else:
                 st.success("Analysis complete.")
-                st.page_link("pages/cv_analysis.py", label="View CV Analysis →")
+            st.page_link("pages/cv_analysis.py", label="View CV Analysis →")
