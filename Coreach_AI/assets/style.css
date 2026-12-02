@@ -1,6 +1,6 @@
 
 /* =================================
-   COREACH AI - MODERN MIX
+    COREACH AI - MODERN MIX
 ================================= */
 
 :root {
@@ -54,6 +54,32 @@
 
 [data-testid="stSidebar"] hr {
     border-color: #3A405A !important;
+}
+
+.brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 38px;
+}
+
+.brand-lockup svg {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    animation: brain-color-cycle 8s linear infinite;
+}
+
+.brand-lockup span {
+    color: #FFFFFF;
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+@keyframes brain-color-cycle {
+    to {
+        filter: hue-rotate(360deg);
+    }
 }
 
 /* Sidebar links */
@@ -124,11 +150,16 @@ p {
 
 .stButton > button {
     background: var(--primary) !important;
-    color: white !important;
     border: none !important;
     border-radius: 9px !important;
     font-weight: 600 !important;
     transition: 0.2s ease;
+}
+
+.stButton > button,
+.stButton > button p,
+.stButton > button span {
+    color: #FFFFFF !important;
 }
 
 .stButton > button:hover {
@@ -156,8 +187,15 @@ p {
 .stTextInput input,
 .stTextArea textarea {
     background: white !important;
+    color: var(--text) !important;
     border: 1px solid var(--border) !important;
     border-radius: 9px !important;
+}
+
+.stTextInput input::placeholder,
+.stTextArea textarea::placeholder {
+    color: #687086 !important;
+    opacity: 1 !important;
 }
 
 .stTextInput input:focus,
@@ -174,6 +212,22 @@ p {
     border: 1px dashed #B9B5E8 !important;
     border-radius: 12px !important;
     padding: 12px !important;
+}
+
+[data-testid="stFileUploaderDropzone"] {
+    background: white !important;
+}
+
+[data-testid="stFileUploaderDropzone"] p,
+[data-testid="stFileUploaderDropzone"] span,
+[data-testid="stFileUploaderDropzone"] small {
+    color: var(--text) !important;
+}
+
+[data-testid="stFileUploaderDropzone"] button {
+    color: var(--text) !important;
+    background: white !important;
+    border: 1px solid var(--border) !important;
 }
 
 /* =================================

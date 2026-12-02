@@ -1,4 +1,7 @@
-streamlit 
-anthropic
-pypdf
-python-dotenv
+streamlit>=1.36
+sentence-transformers
+PyMuPDF
+SpeechRecognition
+gTTS
+openai
+PyMySQL

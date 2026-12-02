@@ -1,0 +1,7 @@
+{
+  "Python": ["Python"],
+  "SQL": ["SQL", "PostgreSQL", "Postgres", "MySQL", "SQLite"],
+  "Docker": ["Docker"],
+  "JavaScript": ["JavaScript", "JS"],
+  "Git": ["Git"]
+}

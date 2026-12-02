@@ -30,16 +30,17 @@ st.divider()
 
 st.subheader("Overview")
 
+cv_history = get_cv_history()
 col1, col2, col3, col4 = st.columns(4)
 
 with col1:
-    st.metric("CV Analyzed", "0", "Total CVs")
+    st.metric("CV Analyzed", len(cv_history), "Total CVs")
 
 with col2:
     st.metric("Mock Interviews", "0", "Total sessions")
 
 with col3:
-    st.metric("Average CV Score", "0%", "Match score")
+    st.metric("Average CV Score", f"{average_cv_score()}%", "Match score")
 
 with col4:
     st.metric("Interview Score", "0/100", "Average score")
@@ -59,11 +60,11 @@ col1, col2 = st.columns(2)
 with col1:
 
     with st.container(border=True):
-        st.subheader(":material/description: CV Screening")
+        st.subheader(":material/description: Screening")
 
         st.write(
-            "Upload your CV and Job Description "
-            "to evaluate your compatibility with the job."
+            "Upload your CV and a reference CV "
+            "to compare their skills and experience."
         )
 
         st.page_link(
@@ -72,7 +73,7 @@ with col1:
         )
 
     with st.container(border=True):
-        st.subheader(":material/search: CV Analysis")
+        st.subheader(":material/search: Analysis")
 
         st.write(
             "Explore your CV evaluation results "
@@ -87,7 +88,7 @@ with col1:
 with col2:
 
     with st.container(border=True):
-        st.subheader("🎙️ Mock Interview")
+        st.subheader(":material/mic: Mock Interview")
 
         st.write(
             "Practice answering interview questions "
@@ -120,6 +121,11 @@ st.divider()
 
 st.subheader("Recent Activities")
 
-st.info(
-    "No activities yet. Start by analyzing your first CV!"
-)
+if cv_history:
+    for item in reversed(cv_history[-5:]):
+        st.write(
+            f"**{item['position']}** at {item['company']} · "
+            f"{item['score']}% · {item['time']}"
+        )
+else:
+    st.info("No activities yet. Start by analyzing your first CV!")

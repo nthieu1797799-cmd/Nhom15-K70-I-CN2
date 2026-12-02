@@ -1,6 +1,7 @@
-
 import streamlit as st
 from pathlib import Path
+
+from utils.helpers import get_last_cv_result
 
 # Load CSS
 css_path = Path(__file__).resolve().parents[1] / "assets" / "style.css"
@@ -12,34 +13,69 @@ with open(css_path, "r", encoding="utf-8") as f:
     )
 
 st.title(":material/search: CV Analysis")
-st.write("Review your CV evaluation and improvement suggestions.")
+st.write("Review how your CV was scored and what to improve.")
 
 st.divider()
 
-st.subheader("CV Match Score")
+result = get_last_cv_result()
 
-col1, col2, col3 = st.columns(3)
+if not result or "breakdown" not in result:
+    st.info("No analysis yet. Upload a CV in CV Screening first.")
+    st.page_link("pages/cv_screening.py", label="Go to CV Screening →")
+    st.stop()
 
-col1.metric("Overall Match", "0%")
-col2.metric("Skills Match", "0%")
-col3.metric("Experience Match", "0%")
+st.subheader("Score")
+st.metric("Overall score", f"{result['total']}/100")
+
+labels = {
+    "structure": "CV structure",
+    "field_focus": "Clear field focus",
+    "keywords": "Field keywords",
+}
+cols = st.columns(len(labels))
+for col, (key, label) in zip(cols, labels.items()):
+    value = result["breakdown"][key]
+    maximum = result["breakdown_max"][key]
+    col.metric(label, f"{value}/{maximum}")
+    col.progress(value / maximum if maximum else 0)
 
 st.divider()
 
-st.subheader("Skills Evaluation")
+st.subheader("Detected field")
+st.write(f"**{result['field']}** (confidence {round(result['field_confidence'] * 100)}%)")
+if result["other_fields"]:
+    others = ", ".join(f"{name} ({round(share * 100)}%)" for name, share in result["other_fields"])
+    st.caption(f"Other close fields: {others}")
 
+st.divider()
+
+st.subheader("CV structure")
+names = {
+    "email": "Email", "phone": "Phone number", "summary": "Summary / objective",
+    "experience": "Experience", "education": "Education", "skills": "Skills",
+}
+for key, name in names.items():
+    st.write(("✅ " if result["structure"].get(key) else "⚠️ ") + name)
+
+st.divider()
+
+st.subheader("Keywords of this field")
 col1, col2 = st.columns(2)
-
 with col1:
-    st.markdown("#### ✅ Matched Skills")
-    st.info("No data available yet.")
-
+    st.markdown("#### ✅ Found in your CV")
+    if result["matched_keywords"]:
+        st.write(", ".join(result["matched_keywords"]))
+    else:
+        st.info("None found.")
 with col2:
-    st.markdown("#### ⚠️ Missing Skills")
-    st.warning("No data available yet.")
+    st.markdown("#### ⚠️ Often in similar CVs")
+    if result["missing_keywords"]:
+        st.write(", ".join(result["missing_keywords"]))
+    else:
+        st.success("Nothing missing.")
 
 st.divider()
 
-st.subheader("CV Improvement Suggestions")
-
-st.info("Your CV improvement suggestions will appear here.")
+st.subheader("Comments")
+for comment in result.get("comments", []):
+    st.write(f"- {comment}")
