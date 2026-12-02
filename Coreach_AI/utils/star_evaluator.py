@@ -1,0 +1,215 @@
+"""Chấm điểm câu trả lời phỏng vấn theo khung STAR và tổng hợp kết quả cho trang báo cáo."""
+import os
+import re
+
+from pydantic import BaseModel, Field
+
+
+MAX_SCORES = {"situation": 20, "task": 20, "action": 35, "result": 25}
+LABELS = {"situation": "Situation", "task": "Task", "action": "Action", "result": "Result"}
+MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+
+SYSTEM_PROMPT = """Bạn là người chấm phỏng vấn kỹ thuật, đánh giá câu trả lời tiếng Việt của ứng viên theo khung STAR (tổng 100 điểm):
+- Situation (tối đa 20đ): Nêu bối cảnh dự án, quy mô và vấn đề thực tế gặp phải.
+- Task (tối đa 20đ): Nêu rõ mục tiêu cần đạt và vai trò cá nhân của ứng viên.
+- Action (tối đa 35đ): Các bước ứng viên trực tiếp thực hiện (ngôi thứ nhất: tôi/em/mình) để giải quyết vấn đề và kỹ năng đang hỏi. Nếu chỉ nói lý thuyết hoặc dùng "nhóm em" chung chung thì cho tối đa 14đ.
+- Result (tối đa 25đ): Kết quả đạt được, ưu tiên có số liệu cụ thể hoặc tác động rõ ràng.
+
+Quy tắc bắt buộc:
+1. Ở mỗi phần, trích dẫn nguyên văn câu chữ từ câu trả lời vào `evidence` trước khi chấm điểm. Nếu không có bằng chứng thì để `evidence` là chuỗi rỗng và chấm không quá 5 điểm.
+2. Nếu câu trả lời lạc đề, không liên quan câu hỏi hoặc kỹ năng đang kiểm tra thì đặt `is_off_topic = true` và tổng điểm không quá 20.
+3. Viết 2-3 gợi ý ngắn gọn, thực tế vào `feedback` để ứng viên cải thiện câu trả lời."""
+
+
+class StarItem(BaseModel):
+    evidence: str = Field(default="", description="Trích dẫn nguyên văn từ câu trả lời, để rỗng nếu không có")
+    critique: str = Field(description="Nhận xét ngắn gọn cho thành phần này")
+    score: float = Field(description="Điểm của thành phần theo thang quy định")
+
+
+class StarParts(BaseModel):
+    situation: StarItem
+    task: StarItem
+    action: StarItem
+    result: StarItem
+
+
+class StarDraft(BaseModel):
+    evaluation: StarParts
+    is_off_topic: bool = False
+    feedback: str = Field(description="2-3 gạch đầu dòng gợi ý cách sửa câu trả lời")
+
+
+def _clean(text):
+    """Chuẩn hóa chữ thường và khoảng trắng để kiểm tra câu trích dẫn có nằm trong câu trả lời không."""
+    text = text.strip().strip("\"'“”‘’")
+    return re.sub(r"\s+", " ", text).casefold()
+
+
+def _quote_in_answer(quote, answer):
+    """Kiểm tra đoạn trích dẫn có thực sự dựa trên câu trả lời của ứng viên hay không."""
+    norm_quote = _clean(quote)
+    norm_answer = _clean(answer)
+    if not norm_quote or norm_quote in {"null", "none", "n/a", "không có"}:
+        return False
+    if norm_quote in norm_answer:
+        return True
+    answer_words = set(re.findall(r"\w+", norm_answer))
+    quote_words = re.findall(r"\w+", norm_quote)
+    if not quote_words:
+        return False
+    return sum(word in answer_words for word in quote_words) / len(quote_words) >= 0.85
+
+
+def process_star_draft(draft, answer):
+    """Kiểm tra lại điểm số, bằng chứng trích dẫn và giới hạn lạc đề trước khi trả kết quả."""
+    parts = {}
+    missing = []
+
+    for key, max_pts in MAX_SCORES.items():
+        raw_item = getattr(draft.evaluation, key)
+        evidence = raw_item.evidence.strip()
+        critique = raw_item.critique.strip() or "Chưa có nhận xét."
+        score = float(raw_item.score)
+
+        if not _quote_in_answer(evidence, answer):
+            evidence = ""
+            score = min(score, 5.0)
+            missing.append(LABELS[key])
+
+        score = round(max(0.0, min(float(max_pts), score)), 1)
+        parts[key] = {
+            "score": score,
+            "max_score": max_pts,
+            "evidence": evidence,
+            "critique": critique,
+        }
+
+    raw_total = round(sum(item["score"] for item in parts.values()), 1)
+    if draft.is_off_topic and raw_total > 20.0:
+        scale = 20.0 / raw_total
+        for item in parts.values():
+            item["score"] = round(item["score"] * scale, 1)
+        diff = round(sum(item["score"] for item in parts.values()) - 20.0, 1)
+        if diff > 0:
+            biggest = max(parts.values(), key=lambda item: item["score"])
+            biggest["score"] = round(max(0.0, biggest["score"] - diff), 1)
+
+    total_score = round(sum(item["score"] for item in parts.values()), 1)
+    return {
+        "evaluation": parts,
+        "total_score": total_score,
+        "is_off_topic": bool(draft.is_off_topic),
+        "missing_components": missing,
+        "feedback": draft.feedback.strip(),
+    }
+
+
+def evaluate_star(question, answer, skill_gap="", client=None):
+    """Gọi OpenAI chấm điểm câu trả lời theo khung STAR và trả dict kết quả đã kiểm tra ràng buộc."""
+    if not str(question).strip() or not str(answer).strip():
+        raise ValueError("Câu hỏi và câu trả lời không được để trống.")
+
+    skill_text = skill_gap.strip() or "Kỹ năng chuyên môn phù hợp vị trí"
+    user_prompt = (
+        f"Kỹ năng trọng tâm: {skill_text}\n"
+        f"Câu hỏi phỏng vấn: {question.strip()}\n"
+        f"Câu trả lời ứng viên: {answer.strip()}"
+    )
+
+    if client is None:
+        from openai import OpenAI
+
+        api_client = OpenAI()
+    else:
+        api_client = client
+    completion = api_client.chat.completions.parse(
+        model=MODEL,
+        temperature=0.1,
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        response_format=StarDraft,
+    )
+    parsed = completion.choices[0].message.parsed
+    if parsed is None:
+        raise RuntimeError("Model không trả về dữ liệu chấm STAR hợp lệ.")
+    return process_star_draft(parsed, answer)
+
+
+def extract_skill_gaps(match_result):
+    """Lấy các yêu cầu JD đang ở mức missing hoặc partial từ kết quả chấm CV để ưu tiên hỏi phỏng vấn."""
+    if not match_result:
+        return []
+    criteria = match_result.get("criteria", [])
+    gaps = [row["requirement"] for row in criteria if row.get("status") == "missing"]
+    gaps += [row["requirement"] for row in criteria if row.get("status") == "partial"]
+    return list(dict.fromkeys(item.strip() for item in gaps if item.strip()))
+
+
+def build_star_rows(star_result):
+    """Đổi kết quả chấm STAR của một câu thành danh sách dòng để vẽ bảng trên giao diện."""
+    ev = star_result["evaluation"]
+    return [
+        {
+            "Thành phần": LABELS[key],
+            "Điểm": f"{ev[key]['score']:g}/{ev[key]['max_score']}",
+            "Bằng chứng trong câu trả lời": ev[key]["evidence"] or "Chưa nêu rõ",
+            "Nhận xét": ev[key]["critique"],
+        }
+        for key in ("situation", "task", "action", "result")
+    ]
+
+
+def summarize_interview_star(history):
+    """Tính điểm trung bình, điểm trình bày và gợi ý cải thiện từ danh sách lượt phỏng vấn."""
+    graded = [item["star"] for item in (history or []) if item.get("star")]
+    if not graded:
+        return {
+            "evaluated_turns": 0,
+            "overall_score": 0.0,
+            "communication_score": 0.0,
+            "star_score": 0.0,
+            "averages": {k: 0.0 for k in MAX_SCORES},
+            "suggestions": [],
+        }
+
+    count = len(graded)
+    star_score = round(sum(item["total_score"] for item in graded) / count, 1)
+
+    comm_list = []
+    missing_counts = {label: 0 for label in LABELS.values()}
+    suggestions = []
+
+    for item in graded:
+        for label in item["missing_components"]:
+            missing_counts[label] = missing_counts.get(label, 0) + 1
+        completeness = ((4 - len(item["missing_components"])) / 4) * 70
+        comm_list.append(20.0 if item["is_off_topic"] else round(completeness + 30, 1))
+        for line in item.get("feedback", "").splitlines():
+            clean_line = line.strip(" -•*\t")
+            if clean_line and clean_line not in suggestions:
+                suggestions.append(clean_line)
+
+    communication_score = round(sum(comm_list) / count, 1)
+    overall_score = round(0.75 * star_score + 0.25 * communication_score, 1)
+    averages = {
+        key: round(sum(item["evaluation"][key]["score"] for item in graded) / count, 1)
+        for key in MAX_SCORES
+    }
+
+    plan = [
+        f"Cần bổ sung rõ phần {label} (thiếu ở {num}/{count} câu trả lời)."
+        for label, num in missing_counts.items() if num > 0
+    ]
+    plan.extend(suggestions[:4])
+
+    return {
+        "evaluated_turns": count,
+        "overall_score": overall_score,
+        "communication_score": communication_score,
+        "star_score": star_score,
+        "averages": averages,
+        "suggestions": plan,
+    }
