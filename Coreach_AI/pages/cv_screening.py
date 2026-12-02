@@ -3,13 +3,16 @@ from pathlib import Path
 
 from sentence_transformers import SentenceTransformer
 
-from utils.matching import match_cv_jd
+from utils.ai_feedback import generate_comments
+from utils.cv_database import analyze_cv, load_reference
+from utils.helpers import save_cv_result
 from utils.pdf_reader import PasswordProtectedError, extract_text
 
 
 @st.cache_resource
 def load_matching_model():
     return SentenceTransformer("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
+
 
 # Load CSS
 css_path = Path(__file__).resolve().parents[1] / "assets" / "style.css"
@@ -21,48 +24,21 @@ with open(css_path, "r", encoding="utf-8") as f:
     )
 
 st.title(":material/description: CV Screening")
-st.write("Evaluate your CV against a Job Description.")
+st.write("Upload your CV. The system compares it with a database of real CVs and gives you a score.")
 
 st.divider()
 
-col1, col2 = st.columns(2)
-
-with col1:
-    st.subheader("Upload Your CV")
-    cv_file = st.file_uploader(
-        "Choose your CV (PDF or image)",
-        type=["pdf", "png", "jpg", "jpeg"]
-    )
-
-with col2:
-    st.subheader("Job Description")
-    jd_text = st.text_area(
-        "Paste the Job Description here",
-        height=250,
-        placeholder="Enter the job description..."
-    )
-
-st.divider()
-
-st.subheader("Analysis Settings")
-
-job_position = st.text_input(
-    "Job Position",
-    placeholder="e.g. Python Developer"
+st.subheader("Upload Your CV")
+cv_file = st.file_uploader(
+    "Choose your CV (PDF or image)",
+    type=["pdf", "png", "jpg", "jpeg"]
 )
-
-company = st.text_input(
-    "Company Name",
-    placeholder="Enter company name..."
-)
-
-st.caption("For best results, enter one job requirement per line.")
 
 if st.button("Analyze", use_container_width=True):
-    st.session_state.pop("match_result", None)
-    if cv_file is None or not jd_text.strip():
-        st.warning("Upload a CV and enter the job description.")
+    if cv_file is None:
+        st.warning("Please upload your CV first.")
     else:
+        # 1) Read the CV (text PDF directly, scans and images with OpenAI)
         try:
             with st.spinner("Reading CV..."):
                 cv_text = extract_text(cv_file.getvalue(), cv_file.name)
@@ -76,14 +52,26 @@ if st.button("Analyze", use_container_width=True):
 
         if not cv_text.strip():
             st.warning("No text could be read from this file. Try a clearer image or another file.")
-        else:
-            try:
-                with st.spinner("Analyzing CV..."):
-                    st.session_state["match_result"] = match_cv_jd(
-                        cv_text, jd_text, load_matching_model()
-                    )
-            except (OSError, RuntimeError, ValueError):
-                st.error("Analysis failed. Check the input and model availability.")
-            else:
-                st.success("Analysis complete.")
-                st.page_link("pages/cv_analysis.py", label="View CV Analysis →")
+            st.stop()
+
+        # 2) Compare with the database and score
+        try:
+            model = load_matching_model()
+            with st.spinner("Comparing with the CV database..."):
+                reference = load_reference(model)
+                result = analyze_cv(cv_text, model, reference)
+            with st.spinner("Writing comments..."):
+                result["comments"] = generate_comments(result, cv_text)
+        except Exception as e:
+            st.error("Analysis failed. Make sure MySQL is running in XAMPP and the cv_db database exists.")
+            st.caption(str(e))
+            st.stop()
+
+        save_cv_result(result, result["field"], cv_file.name)
+
+        st.success("Analysis complete.")
+        st.metric("Overall score", f"{result['total']}/100")
+        st.write(f"Detected field: **{result['field']}**")
+        for comment in result["comments"]:
+            st.write(f"- {comment}")
+        st.page_link("pages/cv_analysis.py", label="View CV Analysis →")
