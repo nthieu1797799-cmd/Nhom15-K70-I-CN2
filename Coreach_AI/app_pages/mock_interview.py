@@ -1,0 +1,110 @@
+"""Giao diện phỏng vấn thử; xử lý API và âm thanh nằm ở utils/interview.py."""
+import streamlit as st
+from utils.interview import (
+    start_interview, end_interview, next_question,
+    recognize_speech, generate_speech,
+)
+
+if "user_answer" not in st.session_state:
+    st.session_state.user_answer = ""
+if "interview_history" not in st.session_state:
+    st.session_state.interview_history = []
+if "warning_message" not in st.session_state:
+    st.session_state.warning_message = ""
+if "current_question" not in st.session_state:
+    st.session_state.current_question = ""
+if "interview_ended" not in st.session_state:
+    st.session_state.interview_ended = False
+
+st.title(":material/mic: Mock Interview")
+st.write("Practice your interview skills with an AI interviewer.")
+
+st.divider()
+
+col1, col2 = st.columns(2)
+
+with col1:
+    job_position = st.selectbox(
+        "Select Job Position",
+        ["Python Developer", "Data Analyst", "Frontend Developer", "Other"]
+    )
+
+with col2:
+    difficulty = st.selectbox(
+        "Interview Difficulty",
+        ["Beginner", "Intermediate", "Advanced"]
+    )
+
+st.divider()
+
+st.subheader("Interview Room")
+
+with st.container(border=True):
+    st.markdown("### 🤖 AI Interviewer")
+    if st.button("🚀 Start Interview", use_container_width=True):
+        start_interview(job_position, difficulty)
+
+    if st.session_state.current_question and not st.session_state.interview_ended:
+        if st.button("🛑 End Interview", use_container_width=True):
+            end_interview()
+
+    if st.session_state.current_question:
+        st.info(st.session_state.current_question)
+    else:
+        st.info("Hello! Welcome to your mock interview. Are you ready?")
+
+    audio_file = st.audio_input(
+        ":material/mic: Start Recording",
+        disabled=st.session_state.interview_ended or not st.session_state.current_question
+    )
+
+    if audio_file is not None:
+        recognized_text = recognize_speech(audio_file)
+
+        if recognized_text:
+            st.session_state.user_answer = recognized_text
+            st.success("Nhận dạng giọng nói thành công!")
+        else:
+            st.warning("Không nhận dạng được giọng nói. Hãy thử lại nhé!")
+
+    st.text_area(
+        "Your Answer",
+        placeholder="Your answer will appear here...",
+        height=150,
+        key="user_answer",
+        disabled=st.session_state.interview_ended or not st.session_state.current_question
+    )
+    st.button(
+        "➡️ Next Question",
+        use_container_width=True,
+        on_click=next_question,
+        args=(job_position, difficulty),
+        disabled=st.session_state.interview_ended or not st.session_state.current_question
+    )
+    if st.session_state.interview_history:
+        latest_feedback = st.session_state.interview_history[-1]["feedback"]
+
+        st.write("### 🤖 AI Interviewer")
+        st.write(latest_feedback)
+
+        audio_response = generate_speech(latest_feedback)
+        st.audio(audio_response, format="audio/mp3")
+
+    if st.session_state.warning_message:
+        st.warning(st.session_state.warning_message)
+
+
+st.divider()
+
+st.subheader("📜 Interview History")
+
+for i, item in enumerate(st.session_state.interview_history):
+    with st.expander(f"Lượt phỏng vấn {i + 1}"):
+        st.write("**Câu hỏi của AI:**")
+        st.write(item["question"])
+
+        st.write("**Câu trả lời của bạn:**")
+        st.write(item["answer"])
+
+        st.write("**Phản hồi của AI:**")
+        st.write(item["feedback"])

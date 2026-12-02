@@ -1,4 +1,23 @@
-streamlit>=1.36
+# File khai báo thư viện cần cài bằng pip; các dòng bên dưới không phải hàm Python.
+# Streamlit dựng giao diện; [auth] cài thêm thành phần hỗ trợ đăng nhập OIDC.
+streamlit[auth]>=1.57
+# Trình điều khiển kết nối Python với MySQL.
+mysql-connector-python>=9,<27
+# Tải model mã hóa câu thành vector để so khớp CV/JD.
 sentence-transformers
+# Đọc chữ trong PDF (import bằng tên pymupdf).
 PyMuPDF
-mysql-connector-python
+# Đọc Word DOCX (import bằng tên docx).
+python-docx>=1.2,<2
+# Nhận dạng giọng nói (import bằng tên speech_recognition).
+SpeechRecognition
+# Chuyển văn bản thành âm thanh.
+gTTS
+# Bộ công cụ gọi OpenAI API cho phỏng vấn thử.
+openai
+# Đọc .env theo bộ đọc OCR của Huy.
+python-dotenv
+# Giữ các dependency khai báo trên nhánh Huy.
+anthropic
+pypdf
+#Dùng lệnh pip install -r requirements.txt để cài đặt các thư viện cần thiết

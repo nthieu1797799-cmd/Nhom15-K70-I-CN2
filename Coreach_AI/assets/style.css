@@ -35,6 +35,20 @@
    SIDEBAR
 ================================= */
 
+/* Logo mà app.py của Gia Huy dùng; căn biểu tượng và tên trên cùng một hàng. */
+.brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: #FFFFFF;
+    font-size: 1.6rem;
+    font-weight: 700;
+}
+
+.brand-lockup svg {
+    flex-shrink: 0;
+}
+
 [data-testid="stSidebar"] {
     background: var(--sidebar) !important;
 }
