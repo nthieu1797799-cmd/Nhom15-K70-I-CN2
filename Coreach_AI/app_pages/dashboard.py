@@ -3,6 +3,7 @@
 import streamlit as st
 from utils.auth import current_user_id
 from utils.database import DatabaseError, history_summary, list_history
+from utils.star_evaluator import summarize_interview_star
 
 user_id = current_user_id()
 summary = None
@@ -13,6 +14,10 @@ if user_id is not None:
         recent = list_history(user_id, limit=5)
     except DatabaseError as exc:
         st.warning(str(exc))
+
+interview_history = st.session_state.get("interview_history", [])
+interview_summary = summarize_interview_star(interview_history)
+interview_sessions = st.session_state.get("interview_session_count", 1 if interview_history else 0)
 
 # =================================
 # DASHBOARD HEADER
@@ -48,13 +53,17 @@ with col1:
     st.metric("CV Analyzed", str(summary["total"]) if summary else "—", "Total CVs")
 
 with col2:
-    st.metric("Mock Interviews", "0", "Total sessions")
+    st.metric("Mock Interviews", str(interview_sessions), "Total sessions")
 
 with col3:
     st.metric("Average CV Score", f"{float(summary['average_score']):.2f}%" if summary else "—", "Match score")
 
 with col4:
-    st.metric("Interview Score", "0/100", "Average score")
+    st.metric(
+        "Interview Score",
+        f"{interview_summary['overall_score']:g}/100" if interview_summary["evaluated_turns"] else "0/100",
+        "Average score",
+    )
 
 st.divider()
 

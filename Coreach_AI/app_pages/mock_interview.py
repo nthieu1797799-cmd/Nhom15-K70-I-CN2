@@ -1,4 +1,4 @@
-"""Giao diện phỏng vấn thử; xử lý API và âm thanh nằm ở utils/interview.py."""
+"""Giao diện phỏng vấn thử; xử lý API, âm thanh và chấm điểm STAR nằm ở utils/interview.py."""
 import streamlit as st
 from utils.interview import (
     start_interview, end_interview, next_question,
@@ -82,10 +82,13 @@ with st.container(border=True):
         disabled=st.session_state.interview_ended or not st.session_state.current_question
     )
     if st.session_state.interview_history:
-        latest_feedback = st.session_state.interview_history[-1]["feedback"]
+        latest_turn = st.session_state.interview_history[-1]
+        latest_feedback = latest_turn["feedback"]
 
         st.write("### 🤖 AI Interviewer")
         st.write(latest_feedback)
+        if latest_turn.get("star"):
+            st.caption(f"Điểm STAR câu vừa trả lời: {latest_turn['star']['total_score']:g}/100")
 
         audio_response = generate_speech(latest_feedback)
         st.audio(audio_response, format="audio/mp3")
@@ -93,13 +96,17 @@ with st.container(border=True):
     if st.session_state.warning_message:
         st.warning(st.session_state.warning_message)
 
+if st.session_state.interview_history:
+    st.page_link("app_pages/interview_report.py", label="View Interview Report →")
 
 st.divider()
 
 st.subheader("📜 Interview History")
 
 for i, item in enumerate(st.session_state.interview_history):
-    with st.expander(f"Lượt phỏng vấn {i + 1}"):
+    star = item.get("star")
+    label = f"Lượt phỏng vấn {i + 1}" + (f" ({star['total_score']:g}/100)" if star else "")
+    with st.expander(label):
         st.write("**Câu hỏi của AI:**")
         st.write(item["question"])
 

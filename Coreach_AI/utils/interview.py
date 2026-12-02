@@ -1,9 +1,11 @@
-"""Các hàm điều phối phỏng vấn: âm thanh, prompt và gọi API; trạng thái hiện lưu trong phiên."""
+"""Các hàm điều phối phỏng vấn: âm thanh, prompt, gọi API và chấm điểm STAR theo phiên."""
 import io
 import streamlit as st
 from openai import OpenAI
 import speech_recognition as sr
 from gtts import gTTS
+
+from utils.star_evaluator import evaluate_star, extract_skill_gaps
 
 robot_ear = sr.Recognizer() #Tạo một đối tượng Recognizer để nhận dạng giọng nói
 def recognize_speech(audio_file):
@@ -33,14 +35,14 @@ def get_openai_client():
 #Hàm này có tham số prompt là nội dung mà ta muốn gửi đến AI để nó trả lời.
 def generate_ai_response(prompt):
     """Gửi prompt tới OpenAI Responses API và trả văn bản phản hồi; đây là lời gọi dịch vụ bên ngoài."""
-    client = get_openai_client() #Tạo đối tượng có tên là client trong class OpenAI, dùng để gọi API của OpenAI.
+    client = get_openai_client()
 
     response = client.responses.create(
-        model="gpt-6-luna", #Dùng model gpt-6-luna cho đỡ tốn tiền:))))
-        input=prompt, #Truyền vào prompt mình gửi
-        max_output_tokens=300 #Số token tối đa mà AI trả về, còn token là gì thì hỏi ChatGPT nhé:)))
+        model="gpt-6-luna",
+        input=prompt,
+        max_output_tokens=300
     )
-    return response.output_text #Trả về văn bản mà AI trả lời, lưu ý nếu viết return response thì nó sẽ trả về cả đối tượng response chứ không chỉ mỗi phần văn bản mà AI trả lời.
+    return response.output_text
 
 def generate_speech(text):
     """Gửi chữ tiếng Việt qua gTTS và trả bộ đệm âm thanh để st.audio phát."""
@@ -52,7 +54,14 @@ def generate_speech(text):
 
     return audio_buffer
 
-def generate_interview_prompt(job_position, difficulty, current_question, user_answer, interview_history):
+def grade_turn_star(question, answer, skill_gap):
+    """Chấm điểm câu trả lời theo khung STAR; nếu lỗi kết nối API thì trả None và giữ nguyên buổi phỏng vấn."""
+    try:
+        return evaluate_star(question, answer, skill_gap=skill_gap, client=get_openai_client())
+    except Exception:
+        return None
+
+def generate_interview_prompt(job_position, difficulty, current_question, user_answer, interview_history, skill_gap=""):
     """Ghép vị trí, độ khó, câu hỏi, câu trả lời và lịch sử thành prompt; chỉ tạo chuỗi, chưa gọi AI."""
     history_text = ""
     for i, item in enumerate(interview_history):
@@ -62,6 +71,8 @@ def generate_interview_prompt(job_position, difficulty, current_question, user_a
         Câu trả lời: {item["answer"]}
         Đánh giá của AI: {item["feedback"]}
         """
+
+    gap_note = f"\n    Ưu tiên hỏi tình huống thực tế về kỹ năng: {skill_gap}." if skill_gap else ""
 
     prompt = f"""
     Bạn là một nhà tuyển dụng đang thực hiện phỏng vấn cho vị trí {job_position}.
@@ -80,7 +91,7 @@ def generate_interview_prompt(job_position, difficulty, current_question, user_a
     Hãy thực hiện các nhiệm vụ sau:
     1. Đánh giá mức độ phù hợp của câu trả lời với câu hỏi.
     2. Chỉ ra điểm tốt và điểm cần cải thiện.
-    3. Đưa ra một câu hỏi phỏng vấn tiếp theo phù hợp với vị trí tuyển dụng.
+    3. Đưa ra một câu hỏi phỏng vấn tiếp theo phù hợp với vị trí tuyển dụng.{gap_note}
 
     Hãy trả lời bằng tiếng Việt và tuân thủ chính xác định dạng sau:
 
@@ -99,19 +110,20 @@ def extract_feedback_and_question(response):
     feedback = parts[0].replace("PHAN_HOI:", "").strip()
 
     if len(parts) > 1:
-        next_question = parts[1].strip()
+        next_question_text = parts[1].strip()
     else:
-        next_question = ""
+        next_question_text = ""
 
-    return feedback, next_question
+    return feedback, next_question_text
 
-def generate_first_question(job_position, difficulty):
+def generate_first_question(job_position, difficulty, skill_gap=""):
     """Tạo prompt cho câu hỏi đầu tiên rồi gọi generate_ai_response; trả câu hỏi do AI sinh."""
+    gap_note = f"\n    Ưu tiên đặt câu hỏi tình huống xoay quanh kỹ năng: {skill_gap}." if skill_gap else ""
     prompt = f"""
     Bạn là một nhà tuyển dụng đang thực hiện phỏng vấn
     cho vị trí {job_position}.
 
-    Độ khó của buổi phỏng vấn: {difficulty}.
+    Độ khó của buổi phỏng vấn: {difficulty}.{gap_note}
 
     Hãy đưa ra câu hỏi phỏng vấn đầu tiên phù hợp
     với vị trí và độ khó đã chọn.
@@ -125,12 +137,16 @@ def generate_first_question(job_position, difficulty):
 
 def start_interview(job_position, difficulty):
     """Sinh câu hỏi đầu tiên và đặt lại trạng thái buổi phỏng vấn trong session."""
-    question = generate_first_question(job_position, difficulty)
+    gaps = extract_skill_gaps(st.session_state.get("match_result"))
+    first_gap = gaps[0] if gaps else ""
+    question = generate_first_question(job_position, difficulty, skill_gap=first_gap)
 
     st.session_state.current_question = question
+    st.session_state.interview_job_position = job_position
     st.session_state.interview_history = []
     st.session_state.warning_message = ""
     st.session_state.interview_ended = False
+    st.session_state.interview_session_count = st.session_state.get("interview_session_count", 0) + 1
 
 def end_interview():
     """Đánh dấu buổi phỏng vấn kết thúc và xóa câu hỏi/câu trả lời đang nhập; không ghi MySQL."""
@@ -140,32 +156,52 @@ def end_interview():
     st.session_state.warning_message = ""
 
 def next_question(job_position, difficulty):
-    """Lấy câu trả lời trong session, gọi AI đánh giá, thêm lượt vào lịch sử phiên và chuyển câu hỏi kế tiếp."""
+    """Lấy câu trả lời trong session, gọi AI đánh giá + chấm STAR, thêm vào lịch sử phiên và chuyển câu kế tiếp."""
     user_answer = st.session_state.user_answer
     current_question = st.session_state.current_question
 
     if user_answer.strip() and current_question:
         st.session_state.warning_message = ""
+        gaps = extract_skill_gaps(st.session_state.get("match_result"))
+        turn_idx = len(st.session_state.interview_history)
+        current_gap = gaps[turn_idx % len(gaps)] if gaps else job_position
+        next_gap = gaps[(turn_idx + 1) % len(gaps)] if gaps else ""
 
         prompt = generate_interview_prompt(
             job_position,
             difficulty,
             current_question,
             user_answer,
-            st.session_state.interview_history
+            st.session_state.interview_history,
+            skill_gap=next_gap,
         )
 
         response = generate_ai_response(prompt)
-
         feedback, next_question_text = extract_feedback_and_question(response)
+        star_result = grade_turn_star(current_question, user_answer, current_gap)
 
         st.session_state.interview_history.append({
             "question": current_question,
             "answer": user_answer,
-            "feedback": feedback
+            "feedback": feedback,
+            "skill_gap": current_gap,
+            "star": star_result,
         })
 
         st.session_state.user_answer = ""
         st.session_state.current_question = next_question_text
     else:
         st.session_state.warning_message = "Bạn hãy trả lời câu hỏi trước nhé!"
+
+def retry_ungraded_turns():
+    """Chấm lại điểm STAR cho các câu trả lời trong phiên chưa có điểm."""
+    job_pos = st.session_state.get("interview_job_position", "Ứng viên")
+    updated = 0
+    for item in st.session_state.get("interview_history", []):
+        if item.get("star") is None:
+            item["star"] = grade_turn_star(
+                item["question"], item["answer"], item.get("skill_gap", job_pos)
+            )
+            if item["star"] is not None:
+                updated += 1
+    return updated
