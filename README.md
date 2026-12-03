@@ -27,6 +27,7 @@ Chạy tại thư mục gốc repository:
 | `Coreach_AI/utils/auth.py` | Đăng nhập OIDC, xác định người dùng | Sửa tài khoản |
 | `Coreach_AI/utils/history.py` | Bản chụp kết quả, lưu và thử lưu lại | Sửa vòng đời kết quả |
 | `Coreach_AI/utils/interview.py` | Prompt, gọi API, âm thanh, điều phối phiên phỏng vấn | Phát triển phỏng vấn |
+| `Coreach_AI/utils/star_evaluator.py` | Chấm điểm câu trả lời theo STAR và tổng hợp báo cáo | Sửa thang điểm hoặc nhận xét STAR |
 | `Coreach_AI/data/` | SQL và từ điển kỹ năng | Đổi cấu trúc bảng/dữ liệu tham khảo |
 | `Coreach_AI/assets/` | CSS và logo | Đổi giao diện chung |
 | `Coreach_AI/tests/` | Kiểm thử tự động | Kiểm tra sau khi sửa chức năng |
@@ -93,7 +94,7 @@ Nếu đã tạo bảng với cấu trúc khác, `CREATE TABLE IF NOT EXISTS` kh
 
 Các test dùng MySQL/model/OCR giả lập, không xác minh kết nối dịch vụ thật.
 OCR có giới hạn số trang ảnh theo bộ đọc của Huy; cần kiểm tra nội dung xem trước.
-Trang báo cáo phỏng vấn hiện là khung; lịch sử phỏng vấn còn nằm trong session.
+Trang báo cáo phỏng vấn (`interview_report.py`) tổng hợp điểm theo khung STAR (20-20-35-25) từ phiên phỏng vấn hiện tại; lịch sử phỏng vấn còn nằm trong session.
 
 ## Quy ước phát triển tiếp
 

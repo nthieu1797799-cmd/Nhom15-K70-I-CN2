@@ -3,6 +3,7 @@
 import streamlit as st
 from utils.auth import current_user_id
 from utils.database import DatabaseError, history_summary, list_history
+from utils.star_evaluator import summarize_all_interviews
 
 user_id = current_user_id()
 summary = None
@@ -13,6 +14,12 @@ if user_id is not None:
         recent = list_history(user_id, limit=5)
     except DatabaseError as exc:
         st.warning(str(exc))
+
+interview_sessions, avg_interview_score, interview_rows = summarize_all_interviews(
+    st.session_state.get("past_interviews", []),
+    st.session_state.get("interview_history", []),
+    st.session_state.get("interview_job_position", "Ứng viên"),
+)
 
 # =================================
 # DASHBOARD HEADER
@@ -48,13 +55,17 @@ with col1:
     st.metric("CV Analyzed", str(summary["total"]) if summary else "—", "Total CVs")
 
 with col2:
-    st.metric("Mock Interviews", "0", "Total sessions")
+    st.metric("Mock Interviews", str(interview_sessions), "Total sessions")
 
 with col3:
     st.metric("Average CV Score", f"{float(summary['average_score']):.2f}%" if summary else "—", "Match score")
 
 with col4:
-    st.metric("Interview Score", "0/100", "Average score")
+    st.metric(
+        "Interview Score",
+        f"{avg_interview_score:g}/100" if avg_interview_score is not None else "0/100",
+        "Average score",
+    )
 
 st.divider()
 
@@ -143,3 +154,7 @@ elif user_id is None:
     st.info("Đăng nhập để xem thống kê và lịch sử phân tích cá nhân.")
 elif summary is not None:
     st.info("Bạn chưa có lịch sử phân tích. Hãy bắt đầu bằng CV đầu tiên!")
+
+if interview_rows:
+    st.subheader("Phiên phỏng vấn trong lần truy cập này")
+    st.dataframe(interview_rows, hide_index=True)
