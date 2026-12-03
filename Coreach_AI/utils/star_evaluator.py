@@ -18,7 +18,8 @@ SYSTEM_PROMPT = """Bạn là người chấm phỏng vấn kỹ thuật, đánh 
 Quy tắc bắt buộc:
 1. Ở mỗi phần, trích dẫn nguyên văn câu chữ từ câu trả lời vào `evidence` trước khi chấm điểm. Nếu không có bằng chứng thì để `evidence` là chuỗi rỗng và chấm không quá 5 điểm.
 2. Nếu câu trả lời lạc đề, không liên quan câu hỏi hoặc kỹ năng đang kiểm tra thì đặt `is_off_topic = true` và tổng điểm không quá 20.
-3. Viết 2-3 gợi ý ngắn gọn, thực tế vào `feedback` để ứng viên cải thiện câu trả lời."""
+3. Viết 2-3 gợi ý ngắn gọn, thực tế vào `feedback` để ứng viên cải thiện câu trả lời.
+4. Viết một câu trả lời mẫu ngắn gọn (4-5 câu theo đúng thứ tự S-T-A-R) vào `sample_answer` dựa trên ý của ứng viên; chỗ nào thiếu số liệu thật thì để ngoặc vuông như `[số liệu cụ thể]`, không tự bịa kinh nghiệm."""
 
 
 class StarItem(BaseModel):
@@ -38,6 +39,7 @@ class StarDraft(BaseModel):
     evaluation: StarParts
     is_off_topic: bool = False
     feedback: str = Field(description="2-3 gạch đầu dòng gợi ý cách sửa câu trả lời")
+    sample_answer: str = Field(default="", description="Câu trả lời mẫu viết lại theo khung STAR")
 
 
 def _clean(text):
@@ -102,6 +104,7 @@ def process_star_draft(draft, answer):
         "is_off_topic": bool(draft.is_off_topic),
         "missing_components": missing,
         "feedback": draft.feedback.strip(),
+        "sample_answer": draft.sample_answer.strip(),
     }
 
 

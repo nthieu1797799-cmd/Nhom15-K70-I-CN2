@@ -45,6 +45,9 @@ if summary["evaluated_turns"] > 0:
                 if star["is_off_topic"]:
                     st.warning("Câu trả lời bị đánh giá lạc đề (giới hạn tối đa 20/100).")
                 st.dataframe(build_star_rows(star), hide_index=True)
+                if star.get("sample_answer"):
+                    st.markdown("**Gợi ý cách diễn đạt lại theo STAR:**")
+                    st.info(star["sample_answer"])
 elif not history:
     st.info("Chưa có dữ liệu phỏng vấn trong phiên. Hãy thực hiện phỏng vấn thử trước.")
     st.page_link("app_pages/mock_interview.py", label="Go to Mock Interview →")
