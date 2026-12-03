@@ -1,51 +1,71 @@
-"""Đọc PDF/DOCX thành chữ và chia mục CV bằng quy tắc; không gọi mô hình AI."""
+"""Đọc PDF/DOCX thành chữ, kiểm tra giới hạn file/văn bản và chia mục CV bằng quy tắc."""
 
 from io import BytesIO
 from pathlib import Path
 import re
 import unicodedata
-from typing import TypedDict
+from typing import Any, TypedDict
 from zipfile import BadZipFile
 
-# Thư viện cài thêm PyMuPDF: đọc nội dung chữ của PDF.
 import pymupdf
-# Thư viện cài thêm python-docx: Document/Table/Paragraph dùng để đọc DOCX.
 from docx import Document
-# Thư viện cài thêm python-docx: Document/Table/Paragraph dùng để đọc DOCX.
 from docx.table import Table
-# Thư viện cài thêm python-docx: Document/Table/Paragraph dùng để đọc DOCX.
 from docx.text.paragraph import Paragraph
+
+from utils.policy import (
+    ERROR_INPUT_EMPTY,
+    ERROR_INPUT_TOO_LARGE,
+    ERROR_PARSE_FAILED,
+    ERROR_UNSUPPORTED_FILE,
+    MAX_CLEANED_CHARS,
+    MAX_FILE_BYTES,
+)
 
 
 class ParseError(ValueError):
-    """Lớp lỗi tự viết cho file hỏng, định dạng không hỗ trợ hoặc không đọc được."""
+    """Lỗi đọc/kiểm tra đầu vào có kèm mã lỗi chuẩn để UI xử lý nhất quán."""
+
+    def __init__(self, message: str, *, error_code: str = ERROR_PARSE_FAILED):
+        super().__init__(message)
+        self.error_code = error_code
 
 
-class ParsedDocument(TypedDict):
-    """Khai báo kiểu dict đầu ra của parser; đây là lớp mô tả kiểu, không phải hàm hay bảng SQL."""
+class ParsedDocument(TypedDict, total=False):
+    """Đầu ra chuẩn của parser tài liệu."""
+
     file_type: str
+    source_mode: str
     raw_text: str
     text: str
     sections: dict[str, str]
     warnings: list[str]
+    pages_total: int
+    pages_read: list[int]
+    pages_ocr: list[int]
+    pages_skipped: list[int]
+    ocr_used: bool
+    extraction_incomplete: bool
 
 
 SECTION_HEADINGS = {
-    "skills": {"skills", "technical skills", "key skills", "ky nang", "ky nang chuyen mon"},
+    "skills": {
+        "skills", "technical skills", "key skills", "core competencies",
+        "ky nang", "ky nang chuyen mon", "cong nghe su dung",
+    },
     "experience": {
         "experience", "work experience", "professional experience",
-        "employment history", "kinh nghiem", "kinh nghiem lam viec",
+        "employment history", "work history", "kinh nghiem", "kinh nghiem lam viec",
     },
     "education": {"education", "academic background", "hoc van", "trinh do hoc van"},
-    "projects": {"projects", "personal projects", "du an", "du an ca nhan"},
-    "certifications": {"certifications", "certificates", "chung chi"},
-    "summary": {"summary", "profile", "objective", "gioi thieu", "muc tieu nghe nghiep"},
+    "projects": {"projects", "personal projects", "academic projects", "du an", "du an ca nhan", "du an tieu bieu"},
+    "certifications": {"certifications", "certificates", "licenses", "chung chi", "bang cap chung chi"},
+    "summary": {"summary", "profile", "objective", "career objective", "gioi thieu", "muc tieu nghe nghiep"},
     "other": {"languages", "interests", "awards", "references", "ngoai ngu", "so thich", "giai thuong"},
 }
 
 
 def clean_text(text: str) -> str:
-    """Làm sạch chữ trích xuất, giữ dấu tiếng Việt, ký hiệu kỹ năng và ranh giới dòng để so khớp."""
+    """Làm sạch chữ trích xuất, giữ dấu tiếng Việt, ký hiệu kỹ năng (C++, C#, .NET) và ranh giới dòng."""
     text = unicodedata.normalize("NFC", text).replace("\r\n", "\n").replace("\r", "\n")
     text = "".join(
         char for char in text
@@ -55,15 +75,55 @@ def clean_text(text: str) -> str:
     return "\n".join(line for line in lines if line).strip()
 
 
+def validate_file_input(
+    filename: str,
+    data: bytes,
+    allowed_extensions: set[str],
+    *,
+    max_bytes: int = MAX_FILE_BYTES,
+) -> str:
+    """Kiểm tra phần mở rộng, file rỗng và giới hạn dung lượng 5 MB (FR-03, BR-IN-01)."""
+    extension = Path(filename).suffix.lower()
+    if extension not in allowed_extensions:
+        exts = ", ".join(sorted(ext.lstrip(".").upper() for ext in allowed_extensions))
+        raise ParseError(
+            f"Unsupported file type ({extension or 'none'}). Supported: {exts}.",
+            error_code=ERROR_UNSUPPORTED_FILE,
+        )
+    if not data:
+        raise ParseError("The uploaded file is empty.", error_code=ERROR_INPUT_EMPTY)
+    if len(data) > max_bytes:
+        raise ParseError(
+            f"File vượt quá giới hạn {max_bytes:,} byte (5 MB). Vui lòng nén hoặc dùng file nhỏ hơn.",
+            error_code=ERROR_INPUT_TOO_LARGE,
+        )
+    return extension
+
+
+def validate_cleaned_text(text: str, *, label: str = "Tài liệu", max_chars: int = MAX_CLEANED_CHARS) -> str:
+    """Kiểm tra văn bản sau làm sạch: không rỗng và không vượt quá giới hạn ký tự (BR-IN-02)."""
+    cleaned = clean_text(text)
+    if not cleaned:
+        raise ParseError(f"Nội dung {label} đang trống sau khi làm sạch.", error_code=ERROR_INPUT_EMPTY)
+    if len(cleaned) > max_chars:
+        raise ParseError(
+            f"Nội dung {label} dài {len(cleaned):,} ký tự, vượt giới hạn {max_chars:,} ký tự. "
+            "Hệ thống không tự cắt âm thầm; vui lòng rút gọn nội dung trước khi tiếp tục.",
+            error_code=ERROR_INPUT_TOO_LARGE,
+        )
+    return cleaned
+
+
 def split_sections(text: str) -> dict[str, str]:
-    """Chia chữ CV theo tiêu đề Việt/Anh như kỹ năng, kinh nghiệm, học vấn; phần không nhận ra được giữ trong other."""
+    """Chia chữ CV theo tiêu đề Việt/Anh; phần không nhận ra được giữ trong other."""
     sections: dict[str, list[str]] = {key: [] for key in SECTION_HEADINGS}
     current = "other"
     for line in text.splitlines():
-        heading = unicodedata.normalize("NFD", line.casefold().strip(" :：-–—•"))
-        heading = "".join(char for char in heading if not unicodedata.combining(char))
-        heading = heading.replace("đ", "d")
-        section = next((key for key, names in SECTION_HEADINGS.items() if heading in names), None)
+        heading = unicodedata.normalize("NFC", line).casefold().strip(" :：-–—•")
+        heading_ascii = unicodedata.normalize("NFD", heading)
+        heading_ascii = "".join(char for char in heading_ascii if not unicodedata.combining(char))
+        heading_ascii = heading_ascii.replace("đ", "d")
+        section = next((key for key, names in SECTION_HEADINGS.items() if heading_ascii in names), None)
         if section is not None:
             current = section
         else:
@@ -71,28 +131,43 @@ def split_sections(text: str) -> dict[str, str]:
     return {key: "\n".join(lines) for key, lines in sections.items()}
 
 
-def _read_pdf(data: bytes) -> tuple[str, list[str]]:
-    """Đọc bytes PDF bằng PyMuPDF; trả chữ và cảnh báo; từ chối PDF khóa mật khẩu, chưa nhận dạng ảnh bằng OCR."""
-    warnings = []
-    pages = []
+def _read_pdf(data: bytes) -> tuple[str, list[str], dict[str, Any]]:
+    """Đọc bytes PDF bằng PyMuPDF; báo rõ trang đọc được và trang trống/scan."""
+    warnings: list[str] = []
+    pages: list[str] = []
+    pages_read: list[int] = []
+    pages_skipped: list[int] = []
+    pages_total = 0
     try:
         with pymupdf.open(stream=data, filetype="pdf") as document:
             if document.needs_pass:
-                raise ParseError("Upload a PDF without password protection.")
+                raise ParseError("Upload a PDF without password protection.", error_code=ERROR_PARSE_FAILED)
+            pages_total = len(document)
             for number, page in enumerate(document, start=1):
                 text = page.get_text(sort=True)
                 pages.append(text)
-                if not text.strip():
+                if text.strip():
+                    pages_read.append(number)
+                else:
+                    pages_skipped.append(number)
                     warnings.append(
                         f"Page {number} has no selectable text. It may be scanned or blank. "
-                        "OCR is not available yet; paste any missing content into the preview."
+                        "OCR is not available in offline parser; paste any missing content into the preview."
                     )
     except ParseError:
         raise
     except (RuntimeError, ValueError) as exc:
-        raise ParseError("The PDF could not be read. Check that it is a valid PDF.") from exc
+        raise ParseError("The PDF could not be read. Check that it is a valid PDF.", error_code=ERROR_PARSE_FAILED) from exc
     warnings.append("For multi-column PDFs, check the reading order in the preview before analyzing.")
-    return "\n".join(pages), warnings
+    meta = {
+        "pages_total": pages_total,
+        "pages_read": pages_read,
+        "pages_ocr": [],
+        "pages_skipped": pages_skipped,
+        "ocr_used": False,
+        "extraction_incomplete": bool(pages_skipped),
+    }
+    return "\n".join(pages), warnings, meta
 
 
 def _body_lines(container):
@@ -104,46 +179,62 @@ def _body_lines(container):
             for row in block.rows:
                 seen = set()
                 for cell in row.cells:
-                    # Một ô gộp có thể xuất hiện nhiều lần trong hàng; chỉ lấy chữ một lần.
                     if cell._tc not in seen:
                         seen.add(cell._tc)
                         yield from _body_lines(cell)
 
 
-def _read_docx(data: bytes) -> tuple[str, list[str]]:
-    """Đọc bytes DOCX bằng python-docx; trả chữ và cảnh báo về ảnh, text box, header/footer có thể chưa được lấy."""
+def _read_docx(data: bytes) -> tuple[str, list[str], dict[str, Any]]:
+    """Đọc bytes DOCX bằng python-docx; báo cảnh báo về ảnh, text box, header/footer."""
     try:
         document = Document(BytesIO(data))
         lines = list(_body_lines(document))
-        warnings = []
-        if document.element.xpath(".//w:drawing | .//w:pict"):
+        warnings: list[str] = []
+        has_images = bool(document.element.xpath(".//w:drawing | .//w:pict"))
+        if has_images:
             warnings.append(
                 "This DOCX contains images or drawings. Text inside images or text boxes "
                 "may be missing; check and complete the preview."
             )
         warnings.append("DOCX headers and footers are not included; add any relevant content to the preview.")
-        return "\n".join(lines), warnings
+        meta = {
+            "pages_total": 1,
+            "pages_read": [1],
+            "pages_ocr": [],
+            "pages_skipped": [],
+            "ocr_used": False,
+            "extraction_incomplete": False,
+        }
+        return "\n".join(lines), warnings, meta
     except (BadZipFile, SyntaxError, KeyError, ValueError, OSError) as exc:
-        raise ParseError("The DOCX could not be read. Check that it is a valid, unencrypted DOCX.") from exc
+        raise ParseError(
+            "The DOCX could not be read. Check that it is a valid, unencrypted DOCX.",
+            error_code=ERROR_PARSE_FAILED,
+        ) from exc
 
 
 def parse_document(filename: str, data: bytes) -> ParsedDocument:
-    """Nhận tên file và bytes PDF/DOCX; trả dict file_type/raw_text/text/sections/warnings hoặc phát sinh ParseError."""
-    extension = Path(filename).suffix.lower()
-    if extension not in {".pdf", ".docx"}:
-        raise ParseError("Unsupported file type. Upload a PDF or DOCX file.")
-    if not data:
-        raise ParseError("The uploaded file is empty.")
-    raw_text, warnings = _read_pdf(data) if extension == ".pdf" else _read_docx(data)
+    """Nhận tên file và bytes PDF/DOCX; trả dict chuẩn hoặc phát sinh ParseError."""
+    extension = validate_file_input(filename, data, {".pdf", ".docx"})
+    raw_text, warnings, meta = _read_pdf(data) if extension == ".pdf" else _read_docx(data)
     text = clean_text(raw_text)
     if "\ufffd" in text:
         warnings.append("Some characters could not be decoded. Correct them in the preview.")
+        meta["extraction_incomplete"] = True
     if not text:
         warnings.append("No text was extracted. Paste the CV content into the preview to continue.")
+        meta["extraction_incomplete"] = True
+    if len(text) > MAX_CLEANED_CHARS:
+        warnings.append(
+            f"Văn bản dài {len(text):,} ký tự (vượt giới hạn {MAX_CLEANED_CHARS:,} ký tự). "
+            "Vui lòng rút gọn ở ô xem trước trước khi phân tích."
+        )
     return {
         "file_type": extension[1:],
+        "source_mode": "file",
         "raw_text": raw_text,
         "text": text,
         "sections": split_sections(text),
         "warnings": warnings,
+        **meta,
     }

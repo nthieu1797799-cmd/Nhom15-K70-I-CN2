@@ -1,0 +1,1022 @@
+"""Bóc tách có cấu trúc CV và JD kèm bằng chứng truy ngược nguồn (E-02: FR-07 đến FR-14)."""
+
+from functools import lru_cache
+import json
+from pathlib import Path
+import re
+import unicodedata
+from typing import Any
+
+from utils.contracts import (
+    CVProfile,
+    Employment,
+    Evidence,
+    JDRequirement,
+    SkillFact,
+    current_snapshot_month,
+)
+from utils.parser import SECTION_HEADINGS, clean_text
+from utils.privacy import redact_pii
+
+TAXONOMY_FILE = Path(__file__).resolve().parents[1] / "data" / "skill_taxonomy.json"
+
+PRIORITY_ORDER = {"required": 3, "preferred": 2, "unspecified": 1}
+
+JD_SECTION_HEADINGS = {
+    "requirements": {
+        "yeu cau", "yeu cau cong viec", "yeu cau ung vien", "tieu chi tuyen dung",
+        "requirements", "job requirements", "qualifications", "skills required",
+        "what we are looking for", "must have", "kinh nghiem & ky nang",
+    },
+    "responsibilities": {
+        "mo ta cong viec", "nhiem vu", "trach nhiem", "cong viec chinh",
+        "job description", "responsibilities", "what you will do", "duties",
+    },
+    "benefits": {
+        "quyen loi", "phuc loi", "che do dai ngo", "luong thuong",
+        "benefits", "perks", "what we offer", "compensation",
+    },
+    "company_intro": {
+        "gioi thieu cong ty", "ve chung toi", "ve cong ty", "thong tin cong ty",
+        "about us", "about the company", "company overview", "who we are",
+    },
+}
+
+BENEFIT_PATTERNS = re.compile(
+    r"(?:\b(?:mức lương|lương thưởng|thu nhập|thưởng tháng|bảo hiểm|bhxh|bhyt|văn phòng đẹp|"
+    r"nghỉ phép|du lịch công ty|team building|khám sức khỏe|ăn trưa|gửi xe|phụ cấp|"
+    r"salary|compensation|bonus|insurance|paid leave|company trip|nice office|"
+    r"được đào tạo|hỗ trợ đào tạo|sẽ được đào tạo|sẽ được training|training provided|"
+    r"will be trained|cung cấp khóa học)\b)",
+    re.IGNORECASE,
+)
+
+COMPANY_INTRO_PATTERNS = re.compile(
+    r"(?:\b(?:chúng tôi là|công ty chúng tôi|tự hào là|thành lập năm|"
+    r"we are a leading|our company|founded in)\b)",
+    re.IGNORECASE,
+)
+
+REQUIREMENT_CUES = re.compile(
+    r"(?:\b(?:yêu cầu|bắt buộc|tối thiểu|ít nhất|thành thạo|có kinh nghiệm|kinh nghiệm|"
+    r"tốt nghiệp|bằng cấp|chứng chỉ|ưu tiên|biết sử dụng|sử dụng thành thạo|"
+    r"required|requirement|must|minimum|at least|proficient|experience|bachelor|degree|preferred)\b)",
+    re.IGNORECASE,
+)
+
+REQUIRED_PATTERNS = re.compile(
+    r"(?:\b(?:bắt buộc|tối thiểu|ít nhất|yêu cầu bắt buộc|must have|must|required|mandatory|minimum|at least)\b)",
+    re.IGNORECASE,
+)
+
+PREFERRED_PATTERNS = re.compile(
+    r"(?:\b(?:ưu tiên|lợi thế|điểm cộng|khuyến khích|nice to have|preferred|plus|advantage|bonus)\b)",
+    re.IGNORECASE,
+)
+
+DESIRE_PATTERNS = re.compile(
+    r"(?:\b(?:muốn học|mong muốn học|mong muốn tìm hiểu|đang tìm hiểu|dự định học|quan tâm học|"
+    r"want to learn|would like to learn|eager to learn|looking to learn|interested in learning|hope to learn)\b)",
+    re.IGNORECASE,
+)
+
+NEGATION_PATTERNS = re.compile(
+    r"(?:\b(?:chưa dùng|chưa sử dụng|chưa từng dùng|chưa từng sử dụng|chưa có kinh nghiệm|"
+    r"chưa có|chưa biết|chưa làm|không dùng|không sử dụng|không có kinh nghiệm|không biết|"
+    r"chưa|không|never used|haven't used|have not used|no experience|don't know|do not know|without|not used)\b)",
+    re.IGNORECASE,
+)
+
+ACADEMIC_CONTEXT_PATTERNS = re.compile(
+    r"(?:\b(?:dự án học tập|đồ án|môn học|bài tập lớn|nghiên cứu khoa học|sinh viên|đại học|"
+    r"course project|academic project|university project|school project|capstone|bootcamp|tự học)\b)",
+    re.IGNORECASE,
+)
+
+DURATION_PATTERN = re.compile(
+    r"(\d+(?:[.,]\d+)?)\s*\+?\s*(năm|nam|years?|yrs?|tháng|thang|months?)\b",
+    re.IGNORECASE,
+)
+
+MONTH_MAP = {
+    "jan": 1, "january": 1, "thang 1": 1, "t1": 1,
+    "feb": 2, "february": 2, "thang 2": 2, "t2": 2,
+    "mar": 3, "march": 3, "thang 3": 3, "t3": 3,
+    "apr": 4, "april": 4, "thang 4": 4, "t4": 4,
+    "may": 5, "thang 5": 5, "t5": 5,
+    "jun": 6, "june": 6, "thang 6": 6, "t6": 6,
+    "jul": 7, "july": 7, "thang 7": 7, "t7": 7,
+    "aug": 8, "august": 8, "thang 8": 8, "t8": 8,
+    "sep": 9, "sept": 9, "september": 9, "thang 9": 9, "t9": 9,
+    "oct": 10, "october": 10, "thang 10": 10, "t10": 10,
+    "nov": 11, "november": 11, "thang 11": 11, "t11": 11,
+    "dec": 12, "december": 12, "thang 12": 12, "t12": 12,
+}
+
+PRESENT_TOKENS = {"hiện tại", "hien tai", "nay", "present", "current", "now", "đến nay", "den nay"}
+
+
+def _ascii_fold(text: str) -> str:
+    folded = unicodedata.normalize("NFD", unicodedata.normalize("NFC", text).casefold())
+    folded = "".join(ch for ch in folded if not unicodedata.combining(ch))
+    return folded.replace("đ", "d")
+
+
+def normalize_text(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+@lru_cache(maxsize=1)
+def load_taxonomy() -> dict[str, Any]:
+    """Nạp từ điển kỹ năng, quan hệ kỹ năng, vai trò và học vấn dùng chung."""
+    return json.loads(TAXONOMY_FILE.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def _compiled_matchers() -> dict[str, Any]:
+    taxonomy = load_taxonomy()
+    skill_patterns: list[tuple[str, str, re.Pattern[str]]] = []
+    for canonical, info in taxonomy.get("skills", {}).items():
+        for alias in info.get("aliases", []):
+            flags = 0 if False else re.IGNORECASE
+            pattern = re.compile(
+                rf"(?<![A-Za-z0-9_À-ỹ.]){re.escape(alias)}(?![A-Za-z0-9_À-ỹ])",
+                flags,
+            )
+            skill_patterns.append((alias, canonical, pattern))
+        for alias in info.get("case_sensitive_aliases", []):
+            pattern = re.compile(
+                rf"(?<![A-Za-z0-9_À-ỹ.]){re.escape(alias)}(?![A-Za-z0-9_À-ỹ])",
+            )
+            skill_patterns.append((alias, canonical, pattern))
+    skill_patterns.sort(key=lambda item: len(item[0]), reverse=True)
+
+    role_patterns: list[tuple[str, str, re.Pattern[str]]] = []
+    for canonical, aliases in taxonomy.get("roles", {}).items():
+        for alias in aliases:
+            pattern = re.compile(
+                rf"(?<![A-Za-z0-9_À-ỹ]){re.escape(alias)}(?![A-Za-z0-9_À-ỹ])",
+                re.IGNORECASE,
+            )
+            role_patterns.append((alias, canonical, pattern))
+    role_patterns.sort(key=lambda item: len(item[0]), reverse=True)
+
+    edu_patterns: list[tuple[str, str, int, re.Pattern[str]]] = []
+    for level_id, info in taxonomy.get("education_levels", {}).items():
+        for alias in info.get("aliases", []):
+            pattern = re.compile(
+                rf"(?<![A-Za-z0-9_À-ỹ]){re.escape(alias)}(?![A-Za-z0-9_À-ỹ])",
+                re.IGNORECASE,
+            )
+            edu_patterns.append((alias, level_id, int(info["rank"]), pattern))
+    edu_patterns.sort(key=lambda item: len(item[0]), reverse=True)
+
+    related_to: dict[str, list[str]] = {}
+    for canonical, info in taxonomy.get("skills", {}).items():
+        for parent in info.get("related_to", []):
+            related_to.setdefault(parent, []).append(canonical)
+
+    return {
+        "skills": skill_patterns,
+        "roles": role_patterns,
+        "education": edu_patterns,
+        "related_children": related_to,
+    }
+
+
+def _overlaps(span: tuple[int, int], occupied: list[tuple[int, int]]) -> bool:
+    return any(not (span[1] <= s or span[0] >= e) for s, e in occupied)
+
+
+def extract_skills(text: str) -> list[str]:
+    """Tìm danh sách kỹ năng chuẩn theo thứ tự xuất hiện, tránh trùng khớp chuỗi con."""
+    matchers = _compiled_matchers()["skills"]
+    hits: list[tuple[int, str]] = []
+    occupied: list[tuple[int, int]] = []
+    for _, canonical, pattern in matchers:
+        for match in pattern.finditer(text):
+            span = match.span()
+            if not _overlaps(span, occupied):
+                occupied.append(span)
+                hits.append((span[0], canonical))
+    hits.sort(key=lambda item: item[0])
+    return list(dict.fromkeys(skill for _, skill in hits))
+
+
+def extract_roles(text: str) -> list[str]:
+    """Tìm vai trò/chức danh chuẩn theo từ điển."""
+    matchers = _compiled_matchers()["roles"]
+    hits: list[tuple[int, str]] = []
+    occupied: list[tuple[int, int]] = []
+    for _, canonical, pattern in matchers:
+        for match in pattern.finditer(text):
+            span = match.span()
+            if not _overlaps(span, occupied):
+                occupied.append(span)
+                hits.append((span[0], canonical))
+    hits.sort(key=lambda item: item[0])
+    return list(dict.fromkeys(role for _, role in hits))
+
+
+def extract_education_level(text: str) -> tuple[str | None, int]:
+    """Trả (mã trình độ học vấn, cấp bậc số) nếu câu nêu bằng cấp."""
+    for _, level_id, rank, pattern in _compiled_matchers()["education"]:
+        if pattern.search(text):
+            return level_id, rank
+    return None, 0
+
+
+def get_related_skills(target_skill: str) -> list[str]:
+    """Trả các kỹ năng có quan hệ liên quan được quản lý (BR-CV-05, vd SQL -> PostgreSQL/MySQL)."""
+    return list(_compiled_matchers()["related_children"].get(target_skill, []))
+
+
+def _extract_duration_months(text: str) -> int | None:
+    match = DURATION_PATTERN.search(text)
+    if not match:
+        return None
+    raw_num = float(match.group(1).replace(",", "."))
+    unit = _ascii_fold(match.group(2))
+    if unit.startswith(("nam", "year", "yr")):
+        return int(round(raw_num * 12))
+    return int(round(raw_num))
+
+
+def _line_spans(text: str) -> list[tuple[str, int, int]]:
+    """Tách văn bản theo dòng và gắn offset chính xác (start, end) trên văn bản gốc."""
+    spans: list[tuple[str, int, int]] = []
+    cursor = 0
+    for raw_line in text.splitlines(keepends=True):
+        stripped = raw_line.rstrip("\r\n")
+        start = cursor
+        end = cursor + len(stripped)
+        cursor += len(raw_line)
+        if stripped.strip():
+            # Cắt khoảng trắng đầu/cuối nhưng giữ offset chính xác của phần chữ.
+            lead = len(stripped) - len(stripped.lstrip())
+            trail = len(stripped) - len(stripped.rstrip())
+            spans.append((stripped.strip(), start + lead, end - trail))
+    return spans
+
+
+def _split_clause_spans(line_text: str, line_start: int) -> list[tuple[str, int, int]]:
+    """Tách các mệnh đề độc lập theo dấu chấm phẩy hoặc dấu chấm câu, giữ nguyên offset."""
+    # Không cắt tại dấu chấm của Node.js, Next.js, Vue.js, .NET hoặc số thập phân.
+    splits = [0]
+    for match in re.finditer(r";|(?<![A-Za-z0-9])\.(?=\s|$)|(?<=[A-Za-z0-9À-ỹ])\.(?=\s+[A-ZÀ-Ỹa-z])", line_text):
+        pos = match.start()
+        prefix = line_text[max(0, pos - 6):pos].casefold()
+        suffix = line_text[pos:pos + 4].casefold()
+        if suffix.startswith(".js") or prefix.endswith("node") or prefix.endswith("next") or prefix.endswith("vue") or suffix.startswith(".net"):
+            continue
+        splits.append(match.end())
+    splits.append(len(line_text))
+
+    results: list[tuple[str, int, int]] = []
+    for i in range(len(splits) - 1):
+        raw_chunk = line_text[splits[i]:splits[i + 1]]
+        cleaned = raw_chunk.strip(" \t-•*;.")
+        if not cleaned:
+            continue
+        idx = raw_chunk.find(cleaned)
+        abs_start = line_start + splits[i] + idx
+        results.append((cleaned, abs_start, abs_start + len(cleaned)))
+    return results
+
+
+def _detect_jd_section(line: str) -> str | None:
+    folded = _ascii_fold(line).strip(" :：-–—•")
+    for sec, names in JD_SECTION_HEADINGS.items():
+        if folded in names:
+            return sec
+    return None
+
+
+def _detect_priority(clause: str) -> str:
+    # Ưu tiên cụm từ "ưu tiên / nice to have" trước để tránh bị "tối thiểu" lấn át (vd: "Ưu tiên tối thiểu 1 năm Docker").
+    if PREFERRED_PATTERNS.search(clause):
+        return "preferred"
+    if REQUIRED_PATTERNS.search(clause):
+        return "required"
+    return "unspecified"
+
+
+def _classify_jd_clause(clause: str, current_section: str) -> str:
+    if BENEFIT_PATTERNS.search(clause):
+        return "benefit"
+    if COMPANY_INTRO_PATTERNS.search(clause):
+        return "company_intro"
+    if current_section == "benefits":
+        return "benefit"
+    if current_section == "company_intro":
+        return "company_intro"
+    if current_section == "responsibilities" and not REQUIREMENT_CUES.search(clause):
+        return "responsibility"
+    return "requirement"
+
+
+def _canonical_key_for_leaf(req: JDRequirement) -> str:
+    if req.operator == "min_months":
+        target = req.role_id or req.skill_id or "_general_"
+        return f"experience:min_months:{target}:{req.expected_value}"
+    if req.operator == "degree_min":
+        return f"education:degree_min:{req.expected_value}"
+    if req.skill_id:
+        return f"skills:has:{req.skill_id}"
+    if req.role_id:
+        return f"experience:role:{req.role_id}"
+    return f"raw:{normalize_text(req.raw_text)}"
+
+
+def _split_and_or_clause(
+    clause: str,
+    base_id: str,
+    priority: str,
+    evidence_id: str,
+    classification: str,
+) -> JDRequirement:
+    """Tách nhóm AND/OR nếu một mệnh đề chứa nhiều nhánh điều kiện (BR-JD-02)."""
+    months = _extract_duration_months(clause)
+    edu_level, _ = extract_education_level(clause)
+    skills = extract_skills(clause)
+    roles = extract_roles(clause)
+
+    # Phát hiện nhóm OR trước (ví dụ "AWS hoặc Azure", "AWS or Azure").
+    or_parts = [p.strip(" ,;.") for p in re.split(r"\s+(?:hoặc|or)\s+", clause, flags=re.IGNORECASE) if p.strip()]
+    if len(or_parts) >= 2:
+        or_children: list[JDRequirement] = []
+        for idx, part in enumerate(or_parts, start=1):
+            p_skills = extract_skills(part)
+            p_roles = extract_roles(part)
+            p_edu, _ = extract_education_level(part)
+            if p_skills:
+                for s_idx, sk in enumerate(p_skills, start=1):
+                    child = JDRequirement(
+                        requirement_id=f"{base_id}_c{idx}_{s_idx}",
+                        category="experience" if months else "skills",
+                        priority=priority,
+                        operator="min_months" if months else "has",
+                        raw_text=part,
+                        skill_id=sk,
+                        expected_value=months if months else sk,
+                        unit="months" if months else None,
+                        source_evidence_ids=[evidence_id],
+                        classification=classification,
+                    )
+                    child.canonical_key = _canonical_key_for_leaf(child)
+                    or_children.append(child)
+            elif p_roles or p_edu:
+                child = JDRequirement(
+                    requirement_id=f"{base_id}_c{idx}",
+                    category="education" if p_edu else "experience",
+                    priority=priority,
+                    operator="degree_min" if p_edu else ("min_months" if months else "has"),
+                    raw_text=part,
+                    role_id=p_roles[0] if p_roles else None,
+                    expected_value=p_edu or (months if months else (p_roles[0] if p_roles else part)),
+                    unit="months" if months else None,
+                    source_evidence_ids=[evidence_id],
+                    classification=classification,
+                )
+                child.canonical_key = _canonical_key_for_leaf(child)
+                or_children.append(child)
+        if len(or_children) >= 2:
+            group_cat = "education" if all(c.category == "education" for c in or_children) else (
+                "experience" if any(c.category == "experience" for c in or_children) else "skills"
+            )
+            parent = JDRequirement(
+                requirement_id=base_id,
+                category=group_cat,
+                priority=priority,
+                operator="or",
+                logic_group="or",
+                raw_text=clause,
+                children=or_children,
+                source_evidence_ids=[evidence_id],
+                classification=classification,
+            )
+            parent.canonical_key = "or:" + "|".join(sorted(c.canonical_key for c in or_children))
+            return parent
+
+    # Nếu có từ 2 kỹ năng trở lên trong cùng một mệnh đề (ví dụ "thành thạo Python và SQL"), gom thành nhóm AND.
+    if len(skills) >= 2 and months is None and edu_level is None:
+        and_children: list[JDRequirement] = []
+        for idx, sk in enumerate(skills, start=1):
+            child = JDRequirement(
+                requirement_id=f"{base_id}_c{idx}",
+                category="skills",
+                priority=priority,
+                operator="has",
+                raw_text=sk,
+                skill_id=sk,
+                expected_value=sk,
+                source_evidence_ids=[evidence_id],
+                classification=classification,
+            )
+            child.canonical_key = _canonical_key_for_leaf(child)
+            and_children.append(child)
+        parent = JDRequirement(
+            requirement_id=base_id,
+            category="skills",
+            priority=priority,
+            operator="and",
+            logic_group="and",
+            raw_text=clause,
+            children=and_children,
+            source_evidence_ids=[evidence_id],
+            classification=classification,
+        )
+        parent.canonical_key = "and:" + "+".join(sorted(c.canonical_key for c in and_children))
+        return parent
+
+    # Nếu có thời gian kèm cả kỹ năng/vai trò (ví dụ "3 năm Python và SQL").
+    if months is not None and len(skills) >= 2:
+        and_children = []
+        for idx, sk in enumerate(skills, start=1):
+            child = JDRequirement(
+                requirement_id=f"{base_id}_c{idx}",
+                category="experience",
+                priority=priority,
+                operator="min_months",
+                raw_text=f"{sk} ({months} tháng)",
+                skill_id=sk,
+                expected_value=months,
+                unit="months",
+                source_evidence_ids=[evidence_id],
+                classification=classification,
+            )
+            child.canonical_key = _canonical_key_for_leaf(child)
+            and_children.append(child)
+        parent = JDRequirement(
+            requirement_id=base_id,
+            category="experience",
+            priority=priority,
+            operator="and",
+            logic_group="and",
+            raw_text=clause,
+            children=and_children,
+            source_evidence_ids=[evidence_id],
+            classification=classification,
+        )
+        parent.canonical_key = "and:" + "+".join(sorted(c.canonical_key for c in and_children))
+        return parent
+
+    # Trường hợp một điều kiện đơn.
+    if months is not None:
+        role_id = roles[0] if roles else None
+        skill_id = skills[0] if (skills and not role_id) else (skills[0] if skills else None)
+        req = JDRequirement(
+            requirement_id=base_id,
+            category="experience",
+            priority=priority,
+            operator="min_months",
+            raw_text=clause,
+            skill_id=skill_id,
+            role_id=role_id,
+            expected_value=months,
+            unit="months",
+            source_evidence_ids=[evidence_id],
+            classification=classification,
+        )
+        req.canonical_key = _canonical_key_for_leaf(req)
+        return req
+
+    if edu_level is not None:
+        req = JDRequirement(
+            requirement_id=base_id,
+            category="education",
+            priority=priority,
+            operator="degree_min",
+            raw_text=clause,
+            expected_value=edu_level,
+            source_evidence_ids=[evidence_id],
+            classification=classification,
+        )
+        req.canonical_key = _canonical_key_for_leaf(req)
+        return req
+
+    if skills:
+        req = JDRequirement(
+            requirement_id=base_id,
+            category="skills",
+            priority=priority,
+            operator="has",
+            raw_text=clause,
+            skill_id=skills[0],
+            expected_value=skills[0],
+            source_evidence_ids=[evidence_id],
+            classification=classification,
+        )
+        req.canonical_key = _canonical_key_for_leaf(req)
+        return req
+
+    if roles:
+        req = JDRequirement(
+            requirement_id=base_id,
+            category="experience",
+            priority=priority,
+            operator="has",
+            raw_text=clause,
+            role_id=roles[0],
+            expected_value=roles[0],
+            source_evidence_ids=[evidence_id],
+            classification=classification,
+        )
+        req.canonical_key = _canonical_key_for_leaf(req)
+        return req
+
+    req = JDRequirement(
+        requirement_id=base_id,
+        category="skills",
+        priority=priority,
+        operator="has",
+        raw_text=clause,
+        expected_value=clause,
+        source_evidence_ids=[evidence_id],
+        classification=classification,
+    )
+    req.canonical_key = _canonical_key_for_leaf(req)
+    return req
+
+
+def parse_jd_structured(jd_text: str) -> dict[str, Any]:
+    """Bóc tách JD thành danh sách điều kiện độc lập có nguồn trích, phân loại và phát hiện mâu thuẫn (FR-07..10)."""
+    cleaned = clean_text(jd_text)
+    evidences: list[Evidence] = []
+    raw_items: list[JDRequirement] = []
+    excluded_items: list[JDRequirement] = []
+
+    current_section = "other"
+    ev_idx = 0
+    req_idx = 0
+
+    for line_text, line_start, _ in _line_spans(cleaned):
+        detected_section = _detect_jd_section(line_text)
+        if detected_section is not None:
+            current_section = detected_section
+            continue
+
+        for clause, c_start, c_end in _split_clause_spans(line_text, line_start):
+            ev_idx += 1
+            ev_id = f"jd_ev_{ev_idx}"
+            evidences.append(
+                Evidence(
+                    evidence_id=ev_id,
+                    document_type="jd",
+                    section=current_section,
+                    quote=cleaned[c_start:c_end],
+                    text_start=c_start,
+                    text_end=c_end,
+                )
+            )
+            classification = _classify_jd_clause(clause, current_section)
+            req_idx += 1
+            base_id = f"req_{req_idx}"
+            if classification != "requirement":
+                excluded_items.append(
+                    JDRequirement(
+                        requirement_id=base_id,
+                        category="skills",
+                        priority="unspecified",
+                        operator="has",
+                        raw_text=clause,
+                        source_evidence_ids=[ev_id],
+                        classification=classification,
+                        include_in_scoring=False,
+                        canonical_key=f"excluded:{normalize_text(clause)}",
+                    )
+                )
+                continue
+
+            priority = _detect_priority(clause)
+            item = _split_and_or_clause(clause, base_id, priority, ev_id, classification)
+            raw_items.append(item)
+
+    # Gộp điều kiện trùng lặp để không bị lệch điểm khi đổi xuống dòng hoặc lặp câu (FR-18, BR-JD-04).
+    merged_by_key: dict[str, JDRequirement] = {}
+    for item in raw_items:
+        existing = merged_by_key.get(item.canonical_key)
+        if existing is None:
+            merged_by_key[item.canonical_key] = item
+        else:
+            for ev_id in item.source_evidence_ids:
+                if ev_id not in existing.source_evidence_ids:
+                    existing.source_evidence_ids.append(ev_id)
+            if PRIORITY_ORDER[item.priority] > PRIORITY_ORDER[existing.priority]:
+                existing.priority = item.priority
+
+    deduped = list(merged_by_key.values())
+
+    # Phát hiện mâu thuẫn ngưỡng cho cùng một thực thể/vai trò (BR-JD-04).
+    duration_groups: dict[str, list[JDRequirement]] = {}
+    for item in deduped:
+        if item.operator == "min_months":
+            target = item.role_id or item.skill_id or "_general_"
+            duration_groups.setdefault(target, []).append(item)
+
+    conflicts: list[dict[str, Any]] = []
+    for target, items in duration_groups.items():
+        distinct_values = sorted({int(it.expected_value) for it in items if it.expected_value is not None})
+        if len(distinct_values) > 1:
+            note = f"Mâu thuẫn ngưỡng thời gian cho '{target}': {', '.join(str(v) + ' tháng' for v in distinct_values)}."
+            for it in items:
+                it.conflict = True
+                it.conflict_note = note
+            conflicts.append({"target": target, "values": distinct_values, "note": note})
+
+    # Phát hiện mâu thuẫn bậc học vấn (ví dụ một dòng ghi Cao đẳng, dòng khác ghi Đại học).
+    degree_items = [item for item in deduped if item.operator == "degree_min" and item.expected_value]
+    distinct_degrees = sorted({str(it.expected_value) for it in degree_items})
+    if len(distinct_degrees) > 1:
+        note = f"Mâu thuẫn ngưỡng học vấn trong JD: {', '.join(distinct_degrees)}."
+        for it in degree_items:
+            it.conflict = True
+            it.conflict_note = note
+        conflicts.append({"target": "education", "values": distinct_degrees, "note": note})
+
+    return {
+        "cleaned_text": cleaned,
+        "requirements": deduped,
+        "excluded_items": excluded_items,
+        "evidences": evidences,
+        "conflicts": conflicts,
+        "has_valid_requirements": len(deduped) > 0,
+    }
+
+
+def _ym_to_int(year: int, month: int) -> int:
+    return year * 12 + (month - 1)
+
+
+def _int_to_ym(value: int) -> str:
+    year, month_zero = divmod(value, 12)
+    return f"{year:04d}-{month_zero + 1:02d}"
+
+
+def _parse_date_token(token: str, snapshot_ym: int, *, is_end: bool) -> tuple[int | None, int | None, str, bool]:
+    """Chuyển chuỗi mốc thời gian sang (min_ym_inclusive, max_ym_exclusive, precision, is_current)."""
+    folded = _ascii_fold(token).strip(" .,")
+    if folded in PRESENT_TOKENS:
+        # 'Hiện tại' đóng ở tháng chạy snapshot: [start, snapshot + 1).
+        return snapshot_ym, snapshot_ym + 1, "month", True
+
+    # MM/YYYY hoặc MM-YYYY
+    m_my = re.fullmatch(r"(\d{1,2})\s*[/\-]\s*(\d{4})", folded)
+    if m_my:
+        month, year = int(m_my.group(1)), int(m_my.group(2))
+        if 1 <= month <= 12:
+            ym = _ym_to_int(year, month)
+            return ym, ym + 1, "month", False
+
+    # YYYY/MM hoặc YYYY-MM
+    m_ym = re.fullmatch(r"(\d{4})\s*[/\-]\s*(\d{1,2})", folded)
+    if m_ym:
+        year, month = int(m_ym.group(1)), int(m_ym.group(2))
+        if 1 <= month <= 12:
+            ym = _ym_to_int(year, month)
+            return ym, ym + 1, "month", False
+
+    # Tên tháng + năm (Jan 2022, Tháng 1/2022)
+    m_named = re.fullmatch(r"([a-z]+\s*\d*)\s*[/\-,\s]\s*(\d{4})", folded)
+    if m_named:
+        month_key = m_named.group(1).strip()
+        year = int(m_named.group(2))
+        if month_key in MONTH_MAP:
+            ym = _ym_to_int(year, MONTH_MAP[month_key])
+            return ym, ym + 1, "month", False
+
+    # Chỉ có năm YYYY -> dùng khoảng bất định [YYYY-01, YYYY-12] (BR-CV-03).
+    m_year = re.fullmatch(r"(\d{4})", folded)
+    if m_year:
+        year = int(m_year.group(1))
+        if not is_end:
+            return _ym_to_int(year, 1), _ym_to_int(year, 12), "year", False
+        return _ym_to_int(year, 1) + 1, _ym_to_int(year, 12) + 1, "year", False
+
+    return None, None, "unknown", False
+
+
+NAMED_MONTH_PATTERN = (
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|"
+    r"Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|"
+    r"Tháng\s*\d{1,2}|Thang\s*\d{1,2}|T\d{1,2})"
+    r"\s*[/\-,\s]\s*(?:19|20)\d{2}"
+)
+
+DATE_RANGE_REGEX = re.compile(
+    rf"((?:\d{{1,2}}\s*[/\-]\s*\d{{4}})|(?:\d{{4}}\s*[/\-]\s*\d{{1,2}})|(?:{NAMED_MONTH_PATTERN})|\b(?:19|20)\d{{2}}\b)"
+    r"\s*(?:-|–|—|to|đến|tới)\s*"
+    rf"((?:\d{{1,2}}\s*[/\-]\s*\d{{4}})|(?:\d{{4}}\s*[/\-]\s*\d{{1,2}})|(?:{NAMED_MONTH_PATTERN})|\b(?:19|20)\d{{2}}\b|hiện tại|hien tai|nay|present|current|now|đến nay|den nay)",
+    re.IGNORECASE,
+)
+
+
+def _merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Hợp nhất các khoảng [start, end) chồng nhau để không cộng trùng tháng (BR-CV-02)."""
+    valid = sorted((s, e) for s, e in intervals if e > s)
+    if not valid:
+        return []
+    merged = [valid[0]]
+    for start, end in valid[1:]:
+        prev_s, prev_e = merged[-1]
+        if start <= prev_e:
+            merged[-1] = (prev_s, max(prev_e, end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def _intervals_total_months(intervals: list[tuple[int, int]]) -> int:
+    return sum(end - start for start, end in _merge_intervals(intervals))
+
+
+def _detect_cv_section(line: str) -> str | None:
+    folded = _ascii_fold(line).strip(" :：-–—•")
+    for sec, names in SECTION_HEADINGS.items():
+        if folded in names:
+            return sec
+    return None
+
+
+def _split_cv_clauses(line: str) -> list[str]:
+    """Tách mệnh đề theo ranh giới tương phản và phủ định để không gán nhầm cực tính (BR-CV-06)."""
+    parts = re.split(
+        r"(?:\s*;\s*|\s+\b(?:nhưng|tuy nhiên|song|but|however|although|yet)\b\s+|"
+        r",\s*(?=[^,]*\b(?:chưa|không|đã|muốn|mong|never|not|no|without|want\s+to)\b)|"
+        r"\s+\b(?:và|and)\b\s+(?=(?:chưa|không|muốn|mong|never|not|no|without|want\s+to)\b))",
+        line,
+        flags=re.IGNORECASE,
+    )
+    return [part.strip(" ,.") for part in parts if part.strip(" ,.")]
+
+
+def _classify_cv_clause_polarity(clause: str) -> str:
+    if DESIRE_PATTERNS.search(clause):
+        return "desired"
+    if NEGATION_PATTERNS.search(clause):
+        return "negated"
+    return "affirmed"
+
+
+def _classify_cv_clause_context(clause: str, section: str, polarity: str) -> str:
+    if polarity == "desired":
+        return "desire"
+    if ACADEMIC_CONTEXT_PATTERNS.search(clause):
+        return "education"
+    if section == "experience":
+        return "work"
+    if section == "projects":
+        return "project"
+    if section == "education":
+        return "education"
+    if section == "certifications":
+        return "certification"
+    if section == "skills":
+        return "listed_skill"
+    return "other"
+
+
+def parse_cv_structured(
+    cv_text: str,
+    *,
+    snapshot_month: str | None = None,
+    extraction_incomplete: bool = False,
+    extraction_warnings: list[str] | None = None,
+) -> CVProfile:
+    """Bóc tách CV thành hồ sơ có cấu trúc, khoảng thời gian hợp nhất và bằng chứng truy ngược nguồn (FR-11..14)."""
+    cleaned = clean_text(cv_text)
+    snap_month = snapshot_month or current_snapshot_month()
+    snap_y, snap_m = (int(part) for part in snap_month.split("-"))
+    snap_ym_int = _ym_to_int(snap_y, snap_m)
+
+    evidences: list[Evidence] = []
+    skill_facts: list[SkillFact] = []
+    employments: list[Employment] = []
+    emp_exact_intervals: dict[str, tuple[int, int]] = {}
+    emp_min_intervals: dict[str, tuple[int, int]] = {}
+    emp_max_intervals: dict[str, tuple[int, int]] = {}
+
+    projects: list[dict[str, Any]] = []
+    education_entries: list[dict[str, Any]] = []
+    certifications: list[dict[str, Any]] = []
+
+    current_section = "other"
+    active_emp: Employment | None = None
+    ev_idx = 0
+    emp_idx = 0
+
+    for line_text, line_start, line_end in _line_spans(cleaned):
+        detected_section = _detect_cv_section(line_text)
+        if detected_section is not None:
+            current_section = detected_section
+            active_emp = None
+            continue
+
+        ev_idx += 1
+        ev_id = f"cv_ev_{ev_idx}"
+        evidences.append(
+            Evidence(
+                evidence_id=ev_id,
+                document_type="cv",
+                section=current_section,
+                quote=cleaned[line_start:line_end],
+                text_start=line_start,
+                text_end=line_end,
+            )
+        )
+
+        # Kiểm tra khoảng thời gian hoặc thời lượng nêu rõ trong các mục kinh nghiệm/dự án/tóm tắt.
+        date_match = DATE_RANGE_REGEX.search(line_text)
+        explicit_months = _extract_duration_months(line_text)
+        line_roles = extract_roles(line_text)
+
+        line_skills = extract_skills(line_text)
+        is_exp_duration_line = (
+            explicit_months is not None
+            and not ACADEMIC_CONTEXT_PATTERNS.search(line_text)
+            and (
+                bool(line_roles)
+                or (
+                    bool(line_skills)
+                    and current_section in {"experience", "other"}
+                    and any(
+                        kw in _ascii_fold(line_text)
+                        for kw in ("kinh nghiem", "lam viec", "lam ", "experience", "worked", "using")
+                    )
+                )
+            )
+        )
+
+        if current_section in {"experience", "other"} and (date_match is not None or is_exp_duration_line):
+            emp_idx += 1
+            emp_id = f"emp_{emp_idx}"
+            if date_match is not None:
+                s_min, s_max, s_prec, _ = _parse_date_token(date_match.group(1), snap_ym_int, is_end=False)
+                e_min, e_max, e_prec, is_curr = _parse_date_token(date_match.group(2), snap_ym_int, is_end=True)
+                if s_min is not None and e_max is not None:
+                    precision = "month" if (s_prec == "month" and (e_prec == "month" or is_curr)) else "year"
+                    if precision == "month":
+                        exact_m = max(1, e_max - s_min)
+                        min_m = exact_m
+                        max_m = exact_m
+                        emp_exact_intervals[emp_id] = (s_min, e_max)
+                        emp_min_intervals[emp_id] = (s_min, e_max)
+                        emp_max_intervals[emp_id] = (s_min, e_max)
+                    else:
+                        # Năm-đến-năm giữ biên tối thiểu và tối đa thay vì giả độ chính xác tháng (BR-CV-03).
+                        lo_end = e_min if e_min is not None else e_max
+                        hi_start = s_max if s_max is not None else s_min
+                        min_m = max(1, lo_end - hi_start)
+                        max_m = max(min_m, e_max - s_min)
+                        emp_min_intervals[emp_id] = (hi_start, hi_start + min_m)
+                        emp_max_intervals[emp_id] = (s_min, e_max)
+                    active_emp = Employment(
+                        employment_id=emp_id,
+                        role=line_roles[0] if line_roles else line_text,
+                        start_month=_int_to_ym(s_min),
+                        end_month=_int_to_ym(e_max - 1),
+                        end_exclusive_month=_int_to_ym(e_max),
+                        date_precision=precision,
+                        min_months=min_m,
+                        max_months=max_m,
+                        is_current=is_curr,
+                        responsibilities=line_text,
+                        evidence_ids=[ev_id],
+                    )
+                else:
+                    active_emp = Employment(
+                        employment_id=emp_id,
+                        role=line_roles[0] if line_roles else line_text,
+                        date_precision="unknown",
+                        responsibilities=line_text,
+                        evidence_ids=[ev_id],
+                    )
+            else:
+                # Thời lượng nêu trực tiếp như "Làm Backend 12 tháng" hoặc "2 năm Backend".
+                active_emp = Employment(
+                    employment_id=emp_id,
+                    role=line_roles[0] if line_roles else line_text,
+                    date_precision="explicit_duration",
+                    min_months=explicit_months,
+                    max_months=explicit_months,
+                    responsibilities=line_text,
+                    evidence_ids=[ev_id],
+                )
+            employments.append(active_emp)
+        elif active_emp is not None and current_section == "experience":
+            active_emp.responsibilities = f"{active_emp.responsibilities}\n{line_text}".strip()
+            active_emp.evidence_ids.append(ev_id)
+            if line_roles and active_emp.role == active_emp.evidence_ids[0]:
+                active_emp.role = line_roles[0]
+
+        if current_section == "projects":
+            projects.append({
+                "title": line_text,
+                "skills": extract_skills(line_text),
+                "evidence_ids": [ev_id],
+            })
+        elif current_section == "education":
+            level_id, rank = extract_education_level(line_text)
+            education_entries.append({
+                "text": line_text,
+                "degree_level": level_id,
+                "degree_rank": rank,
+                "evidence_ids": [ev_id],
+            })
+        elif current_section == "certifications":
+            certifications.append({
+                "text": line_text,
+                "evidence_ids": [ev_id],
+            })
+        elif current_section == "other":
+            level_id, rank = extract_education_level(line_text)
+            if level_id and any(k in _ascii_fold(line_text) for k in ("bang", "tot nghiep", "dai hoc", "cu nhan", "ky su", "thac si", "bachelor", "master", "degree")):
+                education_entries.append({
+                    "text": line_text,
+                    "degree_level": level_id,
+                    "degree_rank": rank,
+                    "evidence_ids": [ev_id],
+                })
+
+        # Tách mệnh đề để gán cực tính phủ định/mong muốn và ngữ cảnh chính xác (FR-14, BR-CV-06).
+        for clause in _split_cv_clauses(line_text):
+            polarity = _classify_cv_clause_polarity(clause)
+            context = _classify_cv_clause_context(clause, current_section, polarity)
+            if context == "other" and active_emp is not None and ev_id in active_emp.evidence_ids:
+                context = "work"
+            clause_skills = extract_skills(clause)
+            for sk in clause_skills:
+                rel_emps: list[str] = []
+                if active_emp is not None and polarity == "affirmed" and context == "work":
+                    rel_emps.append(active_emp.employment_id)
+                    if sk not in active_emp.skills:
+                        active_emp.skills.append(sk)
+                skill_facts.append(
+                    SkillFact(
+                        skill_id=sk,
+                        name=sk,
+                        context=context,
+                        polarity=polarity,
+                        evidence_ids=[ev_id],
+                        related_employment_ids=rel_emps,
+                    )
+                )
+
+    # Tính tổng thời gian làm việc theo tháng đã hợp nhất khoảng trùng (BR-CV-02).
+    exact_merged = _intervals_total_months(list(emp_exact_intervals.values()))
+    explicit_only_months = sum(
+        emp.min_months or 0
+        for emp in employments
+        if emp.employment_id not in emp_min_intervals and emp.min_months is not None
+    )
+    min_merged = _intervals_total_months(list(emp_min_intervals.values())) + explicit_only_months
+    max_merged = _intervals_total_months(list(emp_max_intervals.values())) + explicit_only_months
+    if exact_merged > 0 and min_merged == max_merged:
+        total_months = exact_merged + explicit_only_months
+    else:
+        total_months = min_merged
+
+    work_uncertain = (min_merged != max_merged) or any(emp.date_precision == "year" for emp in employments)
+
+    # Gắn thời lượng theo từng kỹ năng chỉ từ các công việc có liên kết kỹ năng đó (BR-CV-04).
+    emp_lookup = {emp.employment_id: emp for emp in employments}
+    skill_intervals: dict[str, list[tuple[int, int]]] = {}
+    skill_explicit: dict[str, int] = {}
+    skill_uncertain_flags: dict[str, bool] = {}
+    for fact in skill_facts:
+        if fact.polarity != "affirmed":
+            continue
+        for emp_id in fact.related_employment_ids:
+            if emp_id in emp_min_intervals:
+                skill_intervals.setdefault(fact.skill_id, []).append(emp_min_intervals[emp_id])
+                if emp_lookup[emp_id].date_precision == "year":
+                    skill_uncertain_flags[fact.skill_id] = True
+            elif emp_id in emp_lookup and emp_lookup[emp_id].min_months is not None:
+                skill_explicit[fact.skill_id] = skill_explicit.get(fact.skill_id, 0) + (emp_lookup[emp_id].min_months or 0)
+
+    for fact in skill_facts:
+        if fact.polarity == "affirmed" and fact.related_employment_ids:
+            iv_months = _intervals_total_months(skill_intervals.get(fact.skill_id, []))
+            fact.duration_months = iv_months + skill_explicit.get(fact.skill_id, 0)
+            fact.duration_uncertain = skill_uncertain_flags.get(fact.skill_id, False)
+
+    all_roles = [emp.role for emp in employments if emp.role] or extract_roles(cleaned)
+    role_title = all_roles[0] if all_roles else None
+
+    return CVProfile(
+        role_title=role_title,
+        seniority=None,
+        skills=skill_facts,
+        employment=employments,
+        projects=projects,
+        education=education_entries,
+        certifications=certifications,
+        evidences=evidences,
+        warnings=list(extraction_warnings or []),
+        extraction_incomplete=extraction_incomplete,
+        total_work_months=total_months,
+        total_work_months_min=min_merged,
+        total_work_months_max=max_merged,
+        work_duration_uncertain=work_uncertain,
+        snapshot_month=snap_month,
+    )

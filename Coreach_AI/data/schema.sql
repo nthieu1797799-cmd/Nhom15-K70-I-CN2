@@ -18,12 +18,15 @@ CREATE TABLE IF NOT EXISTS sample_jds (
     job_title VARCHAR(255) NOT NULL,
     industry VARCHAR(255) NOT NULL DEFAULT '',
     field VARCHAR(255) NOT NULL DEFAULT '',
+    -- NULL: chờ kiểm tra; other: ngoài 10 nhóm. Giữ nhãn gốc ở industry.
+    industry_code VARCHAR(32) NULL DEFAULT NULL,
     jd_text LONGTEXT NOT NULL,
     source VARCHAR(100) NOT NULL,
     source_record_id VARCHAR(100) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_sample_jds_source (source, source_record_id),
-    INDEX idx_sample_jds_industry (industry)
+    INDEX idx_sample_jds_industry (industry),
+    INDEX idx_sample_jds_industry_code (industry_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- CV mẫu: chỉ chứa thư viện mẫu, không tự thêm CV của người dùng vào đây.
@@ -32,12 +35,15 @@ CREATE TABLE IF NOT EXISTS sample_cvs (
     candidate_name VARCHAR(255) NOT NULL DEFAULT 'CV mẫu',
     job_title VARCHAR(255) NOT NULL DEFAULT '',
     category VARCHAR(255) NOT NULL DEFAULT '',
+    -- Nhãn gốc ở category; mã dùng chung với sample_jds.
+    industry_code VARCHAR(32) NULL DEFAULT NULL,
     cv_text LONGTEXT NOT NULL,
     source VARCHAR(100) NOT NULL,
     source_record_id VARCHAR(100) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_sample_cvs_source (source, source_record_id),
-    INDEX idx_sample_cvs_category (category)
+    INDEX idx_sample_cvs_category (category),
+    INDEX idx_sample_cvs_industry_code (industry_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Lịch sử: giữ bản chụp đầu vào/kết quả; sửa mẫu không sửa lịch sử. Không lưu bytes PDF/DOCX.

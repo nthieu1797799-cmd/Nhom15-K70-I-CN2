@@ -1,4 +1,4 @@
-"""Điểm khởi chạy: cấu hình giao diện, điều hướng trang và hiển thị tài khoản chung."""
+"""Điểm khởi chạy: cấu hình giao diện tiếng Việt thống nhất và điều hướng không đăng nhập/lịch sử."""
 
 import os
 import subprocess
@@ -6,12 +6,14 @@ import sys
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Giữ cấu hình .env của nhánh Huy; không ghi đè biến môi trường đã có.
+# Giữ cấu hình .env của dự án; không ghi đè biến môi trường đã có.
 load_dotenv(Path(__file__).resolve().parent / ".env")
+os.environ.setdefault(
+    "HF_HOME", str(Path(__file__).resolve().parents[1] / ".cache" / "huggingface")
+)
 
 import streamlit as st
 from streamlit import runtime
-from utils.auth import render_account
 
 
 if __name__ == "__main__" and not runtime.exists():
@@ -36,67 +38,62 @@ st.set_page_config(
     page_title="Coreach AI",
     page_icon=str(icon_path) if icon_path.is_file() else ":material/code:",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
-# =================================
-# LOAD CSS 
-# =================================
 
 def load_css():
-    """Đọc assets/style.css và đưa CSS vào trang Streamlit; hàm tự viết, không trả dữ liệu."""
+    """Đọc assets/style.css và nạp CSS tập trung cho toàn ứng dụng."""
     css_path = Path(__file__).resolve().parent / "assets" / "style.css"
-
     with open(css_path, "r", encoding="utf-8") as f:
-        st.markdown(
-            f"<style>{f.read()}</style>",
-            unsafe_allow_html=True
-        )
+        st.html(f"<style>{f.read()}</style>")
+
 
 load_css()
 
+# Dọn các khóa lịch sử cũ để không khôi phục dữ liệu ngoài phạm vi phiên (FR-33, D-02).
+for obsolete_key in ("session_analysis_history", "history_page", "history_detail"):
+    st.session_state.pop(obsolete_key, None)
+
 # =================================
-# DEFINE PAGES
+# DEFINE PAGES (FR-33: MVP tiếng Việt thống nhất, P1 tách riêng)
 # =================================
 
 dashboard = st.Page(
     "app_pages/dashboard.py",
-    title="Dashboard",
+    title="Tổng quan",
     icon=":material/home:",
-    default=True
+    default=True,
+    help="Trạng thái lần phân tích hiện tại trong phiên và lối vào nhập CV/JD.",
 )
 
 cv_screening = st.Page(
     "app_pages/cv_screening.py",
-    title="CV Screening",
-    icon=":material/description:"
+    title="Nhập & Xác nhận CV/JD",
+    icon=":material/description:",
+    help="Tải hoặc dán CV/JD, kiểm tra bản xem trước và xác nhận điều kiện trước khi chấm.",
 )
 
 cv_analysis = st.Page(
     "app_pages/cv_analysis.py",
-    title="CV Analysis",
-    icon=":material/search:"
+    title="Kết quả Phân tích CV",
+    icon=":material/search:",
+    help="Xem điểm theo nhóm 50/35/15, bằng chứng đối chiếu, mẫu tham khảo, tư vấn và xuất PDF.",
 )
 
 mock_interview = st.Page(
     "app_pages/mock_interview.py",
-    title="Mock Interview",
-    icon=":material/mic:"
+    title="Phỏng vấn thử (P1)",
+    icon=":material/mic:",
+    help="Phân hệ mở rộng giai đoạn P1: hỏi đáp phỏng vấn thử theo vị trí.",
 )
 
 interview_report = st.Page(
     "app_pages/interview_report.py",
-    title="Interview Report",
-    icon=":material/assessment:"
+    title="Báo cáo phỏng vấn (P1)",
+    icon=":material/assessment:",
+    help="Phân hệ mở rộng giai đoạn P1: tổng hợp kết quả luyện phỏng vấn.",
 )
-
-analysis_history = st.Page(
-    "app_pages/analysis_history.py", title="Lịch sử phân tích", icon=":material/history:"
-)
-
-# =================================
-# NAVIGATION
-# =================================
 
 current_page = st.navigation(
     [
@@ -105,52 +102,33 @@ current_page = st.navigation(
         cv_analysis,
         mock_interview,
         interview_report,
-        analysis_history,
     ],
-    position="hidden"
+    position="hidden",
 )
 
-# =================================
-# SHARED SIDEBAR
-# =================================
-
 with st.sidebar:
-
     if icon_path.is_file():
         icon_svg = icon_path.read_text(encoding="utf-8")
-        st.markdown(f'<div class="brand-lockup">{icon_svg}<span>Coreach AI</span></div>', unsafe_allow_html=True)
+        st.html(f'<div class="brand-lockup">{icon_svg}<span>Coreach AI</span></div>')
     else:
         st.title(":material/code: Coreach AI")
-    st.caption("AI Career Assistant")
+    st.caption("Trợ lý đánh giá & tối ưu CV theo JD")
 
     st.divider()
 
-    st.subheader("WORKSPACE")
-
-    st.page_link(dashboard, label="Dashboard", icon=":material/home:")
-    st.page_link(cv_screening, label="CV Screening", icon=":material/description:")
-    st.page_link(cv_analysis, label="CV Analysis", icon=":material/search:")
-    st.page_link(mock_interview, label="Mock Interview", icon=":material/mic:")
-    st.page_link(interview_report, label="Interview Report", icon=":material/assessment:")
-    st.page_link(analysis_history, label="Lịch sử phân tích", icon=":material/history:")
+    st.subheader("LUỒNG CHÍNH (MVP)")
+    st.page_link(dashboard, label="Tổng quan", icon=":material/home:")
+    st.page_link(cv_screening, label="Nhập & Xác nhận CV/JD", icon=":material/description:")
+    st.page_link(cv_analysis, label="Kết quả Phân tích CV", icon=":material/search:")
 
     st.divider()
 
-    # Giữ khu vực SETTINGS và nút Settings theo giao diện nhánh Gia Huy.
-    st.subheader("SETTINGS")
-    st.button("Settings", icon=":material/settings:", width="stretch", key="workspace_settings")
+    st.subheader("MỞ RỘNG (P1)")
+    st.page_link(mock_interview, label="Phỏng vấn thử", icon=":material/mic:")
+    st.page_link(interview_report, label="Báo cáo phỏng vấn", icon=":material/assessment:")
 
     st.divider()
-
-    st.subheader("Tài khoản")
-    render_account()
-
-    st.divider()
-
+    st.caption("Dữ liệu chỉ lưu tạm trong phiên hiện tại.")
     st.caption("Coreach AI © 2026")
-
-# =================================
-# RUN CURRENT PAGE
-# =================================
 
 current_page.run()

@@ -1,0 +1,295 @@
+{
+  "skills": {
+    "Python": {
+      "category": "skills",
+      "aliases": ["Python", "Python3", "Py"],
+      "related_to": []
+    },
+    "SQL": {
+      "category": "skills",
+      "aliases": ["SQL", "Structured Query Language"],
+      "related_to": []
+    },
+    "PostgreSQL": {
+      "category": "skills",
+      "aliases": ["PostgreSQL", "Postgres", "PSQL"],
+      "related_to": ["SQL"]
+    },
+    "MySQL": {
+      "category": "skills",
+      "aliases": ["MySQL"],
+      "related_to": ["SQL"]
+    },
+    "SQLite": {
+      "category": "skills",
+      "aliases": ["SQLite"],
+      "related_to": ["SQL"]
+    },
+    "SQL Server": {
+      "category": "skills",
+      "aliases": ["SQL Server", "MSSQL", "T-SQL"],
+      "related_to": ["SQL"]
+    },
+    "Oracle DB": {
+      "category": "skills",
+      "aliases": ["Oracle", "Oracle DB", "PL/SQL"],
+      "related_to": ["SQL"]
+    },
+    "NoSQL": {
+      "category": "skills",
+      "aliases": ["NoSQL"],
+      "related_to": []
+    },
+    "MongoDB": {
+      "category": "skills",
+      "aliases": ["MongoDB", "Mongo"],
+      "related_to": ["NoSQL"]
+    },
+    "Redis": {
+      "category": "skills",
+      "aliases": ["Redis"],
+      "related_to": ["NoSQL"]
+    },
+    "Docker": {
+      "category": "skills",
+      "aliases": ["Docker", "Docker Compose", "Containerization"],
+      "related_to": []
+    },
+    "Kubernetes": {
+      "category": "skills",
+      "aliases": ["Kubernetes", "K8s"],
+      "related_to": ["Docker"]
+    },
+    "AWS": {
+      "category": "skills",
+      "aliases": ["AWS", "Amazon Web Services"],
+      "related_to": []
+    },
+    "Azure": {
+      "category": "skills",
+      "aliases": ["Azure", "Microsoft Azure"],
+      "related_to": []
+    },
+    "GCP": {
+      "category": "skills",
+      "aliases": ["GCP", "Google Cloud", "Google Cloud Platform"],
+      "related_to": []
+    },
+    "Git": {
+      "category": "skills",
+      "aliases": ["Git", "GitHub", "GitLab"],
+      "related_to": []
+    },
+    "CI/CD": {
+      "category": "skills",
+      "aliases": ["CI/CD", "CI CD", "GitHub Actions", "Jenkins", "GitLab CI"],
+      "related_to": []
+    },
+    "Linux": {
+      "category": "skills",
+      "aliases": ["Linux", "Ubuntu", "CentOS", "Bash", "Shell"],
+      "related_to": []
+    },
+    "JavaScript": {
+      "category": "skills",
+      "aliases": ["JavaScript", "JS", "ECMAScript"],
+      "related_to": []
+    },
+    "TypeScript": {
+      "category": "skills",
+      "aliases": ["TypeScript", "TS"],
+      "related_to": ["JavaScript"]
+    },
+    "React": {
+      "category": "skills",
+      "aliases": ["React", "ReactJS", "React.js"],
+      "related_to": ["JavaScript"]
+    },
+    "Next.js": {
+      "category": "skills",
+      "aliases": ["Next.js", "NextJS"],
+      "related_to": ["React", "JavaScript"]
+    },
+    "Vue.js": {
+      "category": "skills",
+      "aliases": ["Vue", "Vue.js", "VueJS"],
+      "related_to": ["JavaScript"]
+    },
+    "Angular": {
+      "category": "skills",
+      "aliases": ["Angular", "AngularJS"],
+      "related_to": ["TypeScript", "JavaScript"]
+    },
+    "Node.js": {
+      "category": "skills",
+      "aliases": ["Node.js", "NodeJS", "Node"],
+      "related_to": ["JavaScript"]
+    },
+    "HTML/CSS": {
+      "category": "skills",
+      "aliases": ["HTML", "CSS", "HTML5", "CSS3", "HTML/CSS", "Tailwind CSS"],
+      "related_to": []
+    },
+    "Java": {
+      "category": "skills",
+      "aliases": ["Java"],
+      "related_to": []
+    },
+    "Spring Boot": {
+      "category": "skills",
+      "aliases": ["Spring Boot", "Spring"],
+      "related_to": ["Java"]
+    },
+    "C#": {
+      "category": "skills",
+      "aliases": ["C#", "CSharp"],
+      "related_to": []
+    },
+    ".NET": {
+      "category": "skills",
+      "aliases": [".NET", "ASP.NET", ".NET Core"],
+      "related_to": ["C#"]
+    },
+    "C++": {
+      "category": "skills",
+      "aliases": ["C++", "CPP"],
+      "related_to": []
+    },
+    "Go": {
+      "category": "skills",
+      "aliases": ["Golang", "Go language"],
+      "case_sensitive_aliases": ["Go"],
+      "related_to": []
+    },
+    "PHP": {
+      "category": "skills",
+      "aliases": ["PHP", "Laravel"],
+      "related_to": []
+    },
+    "Django": {
+      "category": "skills",
+      "aliases": ["Django"],
+      "related_to": ["Python"]
+    },
+    "FastAPI": {
+      "category": "skills",
+      "aliases": ["FastAPI"],
+      "related_to": ["Python"]
+    },
+    "Flask": {
+      "category": "skills",
+      "aliases": ["Flask"],
+      "related_to": ["Python"]
+    },
+    "REST API": {
+      "category": "skills",
+      "aliases": ["REST API", "RESTful API", "API", "REST"],
+      "related_to": []
+    },
+    "GraphQL": {
+      "category": "skills",
+      "aliases": ["GraphQL"],
+      "related_to": ["REST API"]
+    },
+    "Pandas": {
+      "category": "skills",
+      "aliases": ["Pandas", "NumPy"],
+      "related_to": ["Python"]
+    },
+    "Machine Learning": {
+      "category": "skills",
+      "aliases": ["Machine Learning", "ML", "Học máy", "Scikit-learn", "sklearn"],
+      "related_to": []
+    },
+    "Deep Learning": {
+      "category": "skills",
+      "aliases": ["Deep Learning", "PyTorch", "TensorFlow", "Keras"],
+      "related_to": ["Machine Learning"]
+    },
+    "NLP": {
+      "category": "skills",
+      "aliases": ["NLP", "Natural Language Processing", "Xử lý ngôn ngữ tự nhiên"],
+      "related_to": ["Machine Learning"]
+    },
+    "LLM": {
+      "category": "skills",
+      "aliases": ["LLM", "Large Language Models", "RAG", "OpenAI API", "LangChain"],
+      "related_to": ["NLP"]
+    },
+    "Power BI": {
+      "category": "skills",
+      "aliases": ["Power BI", "PowerBI"],
+      "related_to": []
+    },
+    "Tableau": {
+      "category": "skills",
+      "aliases": ["Tableau"],
+      "related_to": []
+    },
+    "Excel": {
+      "category": "skills",
+      "aliases": ["Excel", "Microsoft Excel"],
+      "related_to": []
+    },
+    "Figma": {
+      "category": "skills",
+      "aliases": ["Figma"],
+      "related_to": []
+    },
+    "Agile/Scrum": {
+      "category": "skills",
+      "aliases": ["Agile", "Scrum", "Kanban", "Agile/Scrum"],
+      "related_to": []
+    },
+    "Unit Testing": {
+      "category": "skills",
+      "aliases": ["Unit Test", "Unit Testing", "Pytest", "Jest", "JUnit", "Kiểm thử tự động"],
+      "related_to": []
+    },
+    "Tiếng Anh": {
+      "category": "skills",
+      "aliases": ["Tiếng Anh", "English", "IELTS", "TOEIC"],
+      "related_to": []
+    }
+  },
+  "roles": {
+    "Backend": ["Backend", "Back-end", "Backend Developer", "Backend Engineer", "Lập trình viên Backend", "Server-side"],
+    "Frontend": ["Frontend", "Front-end", "Frontend Developer", "Frontend Engineer", "Lập trình viên Frontend", "UI Developer"],
+    "Fullstack": ["Fullstack", "Full-stack", "Fullstack Developer", "Fullstack Engineer"],
+    "Data Analyst": ["Data Analyst", "Business Intelligence", "BI Analyst", "Phân tích dữ liệu"],
+    "Data Engineer": ["Data Engineer", "Kỹ sư dữ liệu"],
+    "Data Scientist": ["Data Scientist", "AI Engineer", "Machine Learning Engineer", "ML Engineer", "Kỹ sư AI"],
+    "DevOps": ["DevOps", "DevOps Engineer", "SRE", "Site Reliability Engineer", "Cloud Engineer"],
+    "QA/Tester": ["QA", "QC", "Tester", "QA Engineer", "Automation Tester", "Manual Tester", "Kiểm thử phần mềm"],
+    "Mobile": ["Mobile Developer", "Android Developer", "iOS Developer", "Flutter", "React Native"],
+    "Business Analyst": ["Business Analyst", "BA", "Phân tích nghiệp vụ"],
+    "Product Manager": ["Product Manager", "PM", "Product Owner"],
+    "UI/UX Designer": ["UI/UX", "UX Designer", "UI Designer", "Product Designer"],
+    "Kế toán": ["Kế toán", "Accountant", "Kiểm toán", "Auditor"],
+    "Kinh doanh/Sales": ["Sales", "Nhân viên kinh doanh", "Business Development", "Account Executive"],
+    "Marketing": ["Marketing", "Digital Marketing", "Content Marketing", "Performance Marketing"],
+    "Nhân sự/HR": ["HR", "Nhân sự", "Recruiter", "Talent Acquisition", "Tuyển dụng"]
+  },
+  "education_levels": {
+    "bachelor": {
+      "rank": 3,
+      "label": "Đại học / Cử nhân",
+      "aliases": ["đại học", "cử nhân", "kỹ sư", "bachelor", "university", "b.s.", "b.sc", "b.a.", "tốt nghiệp đại học", "bằng đại học"]
+    },
+    "college": {
+      "rank": 2,
+      "label": "Cao đẳng",
+      "aliases": ["cao đẳng", "college", "associate degree"]
+    },
+    "master": {
+      "rank": 4,
+      "label": "Thạc sĩ",
+      "aliases": ["thạc sĩ", "master", "m.sc", "m.s.", "mba"]
+    },
+    "phd": {
+      "rank": 5,
+      "label": "Tiến sĩ",
+      "aliases": ["tiến sĩ", "phd", "doctorate"]
+    }
+  }
+}

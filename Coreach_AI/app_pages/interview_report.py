@@ -1,32 +1,64 @@
-"""Trang khung báo cáo phỏng vấn; các chỉ số hiện còn là giá trị mẫu."""
+"""Trang báo cáo phỏng vấn (P1): tổng hợp từ các lượt thật theo rubric 0-4, không hiện 0/100 giả khi trống (SC-07)."""
 
 import streamlit as st
 
+from utils.interview import RUBRIC_LABELS_VI, summarize_interview_report
 
-
-st.title(":material/assessment: Interview Report")
-st.write("Review your mock interview performance.")
-
-st.divider()
-
-col1, col2, col3 = st.columns(3)
-
-col1.metric("Overall Score", "0/100")
-col2.metric("Communication", "0/100")
-col3.metric("STAR Method", "0/100")
+st.title(":material/assessment: Báo cáo phỏng vấn (P1)")
+st.write("Tổng hợp kết quả các lượt phỏng vấn đã đánh giá trong phiên hiện tại (không làm thay đổi điểm CV–JD).")
 
 st.divider()
 
-st.subheader("Performance Evaluation")
+history = st.session_state.get("interview_history", [])
+summary = summarize_interview_report(history)
 
-st.info("Your interview performance analysis will appear here.")
+if not summary.get("has_data"):
+    st.info(
+        "Chưa có lượt phỏng vấn nào được đánh giá trong phiên này. Hãy hoàn thành ít nhất một lượt trả lời ở trang Phỏng vấn thử để xem báo cáo thật.",
+        title="Chưa có dữ liệu phỏng vấn",
+    )
+    st.page_link("app_pages/mock_interview.py", label="Bắt đầu Phỏng vấn thử →", icon=":material/mic:")
+    st.stop()
 
-st.subheader("AI Feedback")
+scores = summary["criteria_scores"]
+c1, c2 = st.columns(2)
+c1.metric("Số lượt đã chấm", str(summary["turn_count"]), border=True, height="stretch")
+c2.metric("Điểm tổng hợp", f"{summary['overall_score']:.1f}/100", border=True, height="stretch")
 
-st.write("Detailed feedback and recommendations will be displayed here.")
+c3, c4 = st.columns(2)
+c3.metric(
+    "Chuyên môn",
+    f"{scores['technical_accuracy']:.1f}/100" if scores["technical_accuracy"] is not None else "N/A",
+    border=True,
+    height="stretch",
+)
+c4.metric(
+    "STAR (câu hành vi)",
+    f"{scores['star_method']:.1f}/100" if scores["star_method"] is not None else "N/A",
+    border=True,
+    height="stretch",
+)
 
 st.divider()
+st.subheader("Chi tiết theo tiêu chí rubric")
+for key, label in RUBRIC_LABELS_VI.items():
+    val = scores.get(key)
+    st.write(f"- **{label}:** {f'{val:.1f}/100' if val is not None else 'N/A (chưa có câu hỏi hành vi)'}")
 
-st.subheader("Improvement Plan")
+st.subheader("Chi tiết từng lượt trong phiên")
+for idx, item in enumerate(history, start=1):
+    with st.expander(f"Lượt {idx} (`{item.get('turn_id', '')}`) — {item.get('question', '')[:80]}"):
+        st.write(f"**Câu hỏi:** {item.get('question', '')}")
+        st.write(f"**Dẫn chứng câu trả lời:** {item.get('evidence_quote') or item.get('answer', '')}")
+        st.write(f"**Nhận xét:** {item.get('feedback', '')}")
 
-st.info("Your personalized improvement plan will appear here.")
+st.divider()
+st.subheader("Kế hoạch luyện tập")
+for tip in summary.get("practice_plan", []):
+    st.write(f"- {tip}")
+
+st.subheader("Giới hạn báo cáo")
+for lim in summary.get("limitations", []):
+    st.caption(f"- {lim}")
+
+st.page_link("app_pages/mock_interview.py", label="← Quay lại Phỏng vấn thử")

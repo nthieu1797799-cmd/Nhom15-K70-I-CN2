@@ -8,3 +8,5 @@ __pycache__/
 .env
 .env.*
 !.env.example
+Coreach_AI/data/raw/
+Coreach_AI/data/reports/

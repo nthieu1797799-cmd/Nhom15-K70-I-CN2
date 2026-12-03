@@ -1,0 +1,179 @@
+[
+  {
+    "pair_id": "EV-01",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Tối thiểu 3 năm Backend; thành thạo Python và SQL; ưu tiên Docker; bằng đại học liên quan bắt buộc; được đào tạo AWS.",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nLàm Backend 12 tháng bằng Python và SQL\nHỌC VẤN\nBằng đại học CNTT",
+    "extraction_incomplete": false,
+    "expected_overall": 55.0,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "backend_36m", "status": "not_met", "priority": "required", "tag": "years"},
+      {"key": "python_and_sql", "status": "matched", "priority": "unspecified", "tag": "and_group"},
+      {"key": "docker", "status": "not_found", "priority": "preferred", "tag": "skill"},
+      {"key": "education", "status": "matched", "priority": "required", "tag": "education"}
+    ]
+  },
+  {
+    "pair_id": "EV-02",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "senior",
+    "jd_text": "Yêu cầu bắt buộc: 3 năm Backend\nThành thạo Python\nChứng chỉ Docker là lợi thế",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nBackend Developer 01/2022 - 12/2023\nPhát triển hệ thống Python\nBackend Engineer 01/2023 - 12/2024\nTriển khai API Python\nChưa dùng Docker nhưng đã triển khai Kubernetes",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "backend_36m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "python", "status": "matched", "priority": "unspecified", "tag": "skill"},
+      {"key": "docker", "status": "not_met", "priority": "preferred", "tag": "negation"}
+    ]
+  },
+  {
+    "pair_id": "EV-03",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "junior",
+    "jd_text": "Bắt buộc: Python và SQL\nBắt buộc: AWS hoặc Azure\nƯu tiên: Docker",
+    "cv_text": "KỸ NĂNG\nPython\nSQL\nKINH NGHIỆM LÀM VIỆC\nChưa dùng AWS nhưng đã triển khai Docker\nMuốn học Azure",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "python_and_sql", "status": "matched", "priority": "required", "tag": "and_group"},
+      {"key": "aws_or_azure", "status": "not_found", "priority": "required", "tag": "or_negation_mix"},
+      {"key": "docker", "status": "matched", "priority": "preferred", "tag": "skill"}
+    ]
+  },
+  {
+    "pair_id": "EV-04",
+    "language": "en",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Must have 2 years Python\nRequired: SQL\nPreferred: AWS or Azure",
+    "cv_text": "EXPERIENCE\nBackend Engineer 01/2022 - 06/2024\nBuilt REST API using Python and PostgreSQL\nDeployed services on Azure",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pending",
+    "expected_requirements": [
+      {"key": "python_24m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "sql", "status": "partial", "priority": "required", "tag": "related_skill"},
+      {"key": "aws_or_azure", "status": "matched", "priority": "preferred", "tag": "or_group"}
+    ]
+  },
+  {
+    "pair_id": "EV-05",
+    "language": "cross",
+    "industry": "it",
+    "seniority": "fresher",
+    "jd_text": "Bắt buộc 2 năm Python\nBắt buộc Docker",
+    "cv_text": "EDUCATION\nUniversity Bachelor in Computer Science\nPROJECTS\nBuilt API using Python for academic project\nWant to learn Docker",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "python_24m", "status": "not_met", "priority": "required", "tag": "years"},
+      {"key": "docker", "status": "not_found", "priority": "required", "tag": "desire"}
+    ]
+  },
+  {
+    "pair_id": "EV-06",
+    "language": "en",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Must have 3 years Backend\nRequired: Python\nRequired: TypeScript",
+    "cv_text": "EXPERIENCE\nBackend Developer 01/2023 - 12/2023\nPython microservices\nSKILLS\nTypeScript",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "backend_36m", "status": "not_met", "priority": "required", "tag": "years"},
+      {"key": "python", "status": "matched", "priority": "required", "tag": "skill"},
+      {"key": "typescript", "status": "matched", "priority": "required", "tag": "skill"}
+    ]
+  },
+  {
+    "pair_id": "EV-07",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: Python\nBắt buộc: 5 năm Java\nƯu tiên: Git",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nLập trình viên 01/2020 - 12/2024\nLàm dự án Java\nKỸ NĂNG\nPython\nGit",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "python", "status": "matched", "priority": "required", "tag": "skill"},
+      {"key": "java_60m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "git", "status": "matched", "priority": "preferred", "tag": "skill"}
+    ]
+  },
+  {
+    "pair_id": "EV-08",
+    "language": "vi",
+    "industry": "data",
+    "seniority": "junior",
+    "jd_text": "Yêu cầu bắt buộc: SQL\nƯu tiên: Power BI\nBằng đại học bắt buộc",
+    "cv_text": "KỸ NĂNG\nSQL\nPower BI\nHỌC VẤN\nCao đẳng Công nghệ thông tin",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "sql", "status": "matched", "priority": "required", "tag": "skill"},
+      {"key": "powerbi", "status": "matched", "priority": "preferred", "tag": "skill"},
+      {"key": "education", "status": "not_met", "priority": "required", "tag": "education"}
+    ]
+  },
+  {
+    "pair_id": "EV-09",
+    "language": "cross",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Required: 3 years Python\nPreferred: FastAPI",
+    "cv_text": "EXPERIENCE\nBackend Developer 01/2020 - 12/2024\nJava Spring Boot APIs\nSKILLS\nPython\nFastAPI",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "python_36m", "status": "not_met", "priority": "required", "tag": "years"},
+      {"key": "fastapi", "status": "matched", "priority": "preferred", "tag": "skill"}
+    ]
+  },
+  {
+    "pair_id": "EV-10",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: React và TypeScript\nKhông yêu cầu bằng cấp\nMức lương 30 triệu; bảo hiểm đầy đủ; văn phòng đẹp.",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nFrontend Developer 01/2023 - 12/2024\nXây dựng giao diện bằng React và TypeScript",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "react_and_ts", "status": "matched", "priority": "required", "tag": "and_group"}
+    ]
+  },
+  {
+    "pair_id": "EV-11",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: Kubernetes\nƯu tiên: AWS",
+    "cv_text": "KỸ NĂNG\nAWS\nKhông dùng Kubernetes",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "k8s", "status": "not_met", "priority": "required", "tag": "negation"},
+      {"key": "aws", "status": "matched", "priority": "preferred", "tag": "skill"}
+    ]
+  },
+  {
+    "pair_id": "EV-12",
+    "language": "en",
+    "industry": "data",
+    "seniority": "mid",
+    "jd_text": "Required: 2 years Data Analyst\nRequired: Python\nPreferred: Tableau",
+    "cv_text": "EXPERIENCE\nData Analyst 01/2023 - 12/2024\nAnalysis with Python\nSKILLS\nExcel",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "da_24m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "python", "status": "matched", "priority": "required", "tag": "skill"},
+      {"key": "tableau", "status": "not_found", "priority": "preferred", "tag": "skill"}
+    ]
+  }
+]

@@ -1,9 +1,15 @@
+"""Đọc PDF/ảnh với theo dõi số trang đọc, trang OCR, trang bỏ qua và giới hạn timeout."""
+
 import base64
 import os
+
+from typing import Any
 
 import pymupdf
 from dotenv import load_dotenv
 from openai import OpenAI
+
+from utils.policy import MAX_OCR_IMAGE_PAGES, OCR_TIMEOUT_SECONDS
 
 load_dotenv()
 
@@ -17,12 +23,11 @@ OCR_PROMPT = (
 
 
 class PasswordProtectedError(Exception):
-    pass
+    """PDF có khóa mật khẩu, không đọc được nội dung."""
 
 
 def _detect_kind(data: bytes):
-    """Detect the real file type from its first bytes, ignoring the extension.
-    Returns ("pdf", None) or ("image", mime_type)."""
+    """Nhận diện định dạng thật qua magic bytes thay vì chỉ tin phần mở rộng file."""
     if b"%PDF-" in data[:1024]:
         return "pdf", None
     if data.startswith(b"\xff\xd8\xff"):
@@ -31,52 +36,127 @@ def _detect_kind(data: bytes):
         return "image", "image/png"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image", "image/webp"
-    raise ValueError("Unsupported file type. Please upload a PDF, PNG or JPG file.")
+    raise ValueError("Định dạng file không được hỗ trợ. Vui lòng tải PDF, PNG, JPG hoặc WEBP.")
 
 
-def _client() -> OpenAI:
+def _client(timeout_seconds: int = OCR_TIMEOUT_SECONDS) -> OpenAI:
     if not os.getenv("OPENAI_API_KEY"):
         raise RuntimeError("OPENAI_API_KEY not found. Add it to your .env file.")
-    return OpenAI()
+    return OpenAI(timeout=timeout_seconds)
 
 
-def _transcribe(images: list) -> str:
-    """images: list of (mime_type, bytes). One request for all pages."""
-    content = [{"type": "input_text", "text": OCR_PROMPT}]
+def _transcribe(images: list, timeout_seconds: int = OCR_TIMEOUT_SECONDS) -> str:
+    """Chuyển danh sách (mime_type, bytes) sang chữ bằng OpenAI Responses API."""
+    content: list[dict[str, Any]] = [{"type": "input_text", "text": OCR_PROMPT}]
     for mime, data in images:
         b64 = base64.b64encode(data).decode("utf-8")
         content.append({
             "type": "input_image",
             "image_url": f"data:{mime};base64,{b64}",
         })
-    response = _client().responses.create(
+    payload: Any = [{"role": "user", "content": content}]
+    response = _client(timeout_seconds=timeout_seconds).responses.create(
         model=MODEL,
-        input=[{"role": "user", "content": content}],
+        input=payload,
     )
     return response.output_text.strip()
 
 
-def extract_text(file_bytes: bytes, filename: str = "", max_image_pages: int = 4) -> str:
-    """Read text from a PDF or an image. The type is detected from the content.
-    PDF pages with real text are read directly; pages without text (scans)
-    and image files are sent to the OpenAI model."""
+def extract_text_with_metadata(
+    file_bytes: bytes,
+    filename: str = "",
+    max_image_pages: int = MAX_OCR_IMAGE_PAGES,
+    timeout_seconds: int = OCR_TIMEOUT_SECONDS,
+) -> dict:
+    """Đọc chữ từ PDF hoặc ảnh; báo rõ trang đọc trực tiếp, trang OCR và các trang bị bỏ qua (FR-05, BR-IN-03)."""
     kind, mime = _detect_kind(file_bytes)
 
     if kind == "image":
-        return _transcribe([(mime, file_bytes)])
+        text = _transcribe([(mime, file_bytes)], timeout_seconds=timeout_seconds)
+        warnings = [
+            "Ảnh đã được gửi tới dịch vụ OCR ngoài để đọc chữ. Kiểm tra lại nội dung và PII trước khi phân tích."
+        ]
+        if not text.strip():
+            warnings.append("Chưa trích xuất được chữ từ ảnh. Vui lòng bổ sung nội dung vào ô xem trước.")
+        return {
+            "text": text,
+            "pages_total": 1,
+            "pages_read": [],
+            "pages_ocr": [1],
+            "pages_skipped": [],
+            "ocr_used": True,
+            "extraction_incomplete": not bool(text.strip()),
+            "warnings": warnings,
+        }
 
-    texts, scanned = [], []
+    texts: list[str] = []
+    scanned: list[tuple[str, bytes]] = []
+    pages_read: list[int] = []
+    pages_ocr: list[int] = []
+    pages_skipped: list[int] = []
+    warnings: list[str] = []
+    has_embedded_images = False
+
     with pymupdf.open(stream=file_bytes, filetype="pdf") as doc:
         if doc.needs_pass:
             raise PasswordProtectedError()
-        for page in doc:
+        pages_total = len(doc)
+        for index, page in enumerate(doc, start=1):
             text = page.get_text(sort=True)
+            if page.get_images():
+                has_embedded_images = True
             if len(text.strip()) >= 30:
                 texts.append(text)
+                pages_read.append(index)
             elif len(scanned) < max_image_pages:
                 pix = page.get_pixmap(dpi=150)
                 scanned.append(("image/png", pix.tobytes("png")))
+                pages_ocr.append(index)
+            else:
+                pages_skipped.append(index)
 
+    ocr_used = False
     if scanned:
-        texts.append(_transcribe(scanned))
-    return "\n".join(texts)
+        ocr_used = True
+        texts.append(_transcribe(scanned, timeout_seconds=timeout_seconds))
+        warnings.append(
+            f"Đã dùng OCR ngoài cho các trang scan/ảnh: {', '.join(str(p) for p in pages_ocr)}. "
+            "Kiểm tra lại độ chính xác trước khi xác nhận."
+        )
+
+    extraction_incomplete = bool(pages_skipped)
+    if pages_skipped:
+        skipped_list = ", ".join(str(p) for p in pages_skipped)
+        warnings.append(
+            f"Tài liệu vượt giới hạn {max_image_pages} trang scan/ảnh; các trang chưa được OCR: {skipped_list}. "
+            "Vui lòng bổ sung nội dung các trang này vào ô xem trước trước khi chấm."
+        )
+
+    if has_embedded_images and not ocr_used:
+        warnings.append("PDF có chứa hình ảnh nhúng; kiểm tra xem có thông tin nằm trong ảnh chưa được trích xuất.")
+    if pages_total > 0:
+        warnings.append("Nếu tài liệu có bố cục nhiều cột, kiểm tra lại thứ tự đọc ở bản xem trước.")
+
+    full_text = "\n".join(texts)
+    if not full_text.strip():
+        extraction_incomplete = True
+        warnings.append("Chưa trích xuất được chữ từ PDF. Vui lòng dán nội dung vào ô xem trước.")
+
+    return {
+        "text": full_text,
+        "pages_total": pages_total,
+        "pages_read": pages_read,
+        "pages_ocr": pages_ocr,
+        "pages_skipped": pages_skipped,
+        "ocr_used": ocr_used,
+        "extraction_incomplete": extraction_incomplete,
+        "warnings": warnings,
+    }
+
+
+def extract_text(file_bytes: bytes, filename: str = "", max_image_pages: int = MAX_OCR_IMAGE_PAGES) -> str:
+    """Giữ chữ trích xuất cho API tương thích với bộ kiểm thử hiện có."""
+    return extract_text_with_metadata(file_bytes, filename=filename, max_image_pages=max_image_pages)["text"]
+
+
+_ORIGINAL_EXTRACT_TEXT = extract_text

@@ -1,0 +1,46 @@
+{
+  "it": {
+    "name": "Công nghệ thông tin",
+    "aliases": ["IT", "INFORMATION-TECHNOLOGY", "Information Technology", "Công nghệ thông tin", "IT Phần mềm", "IT Phần cứng - Mạng", "IT - Phần mềm", "IT - Phần cứng và máy tính", "Software Engineering", "Software Engineer", "Backend Developer", "Frontend Developer", "Fullstack Developer", "Mobile Developer", "Software Testing", "Manual Tester", "Automation Tester", "Việc làm IT", "IT Helpdesk", "IT Support", "Data Science", "Data Analyst", "Data Scientist", "AI Engineer", "DevOps Engineer"]
+  },
+  "sales": {
+    "name": "Kinh doanh – Bán hàng",
+    "aliases": ["SALES", "BUSINESS-DEVELOPMENT", "Bán hàng - Kinh doanh", "Bán hàng", "Kinh doanh", "Nhân viên kinh doanh", "Phát triển thị trường", "Bán lẻ", "Bán sỉ", "Bán sỉ - Bán lẻ - Quản lý cửa hàng", "Kinh doanh phần mềm"]
+  },
+  "marketing": {
+    "name": "Marketing – Truyền thông",
+    "aliases": ["DIGITAL-MEDIA", "PUBLIC-RELATIONS", "Marketing", "Marketing - PR", "PR", "Quảng cáo", "Tiếp thị", "Tiếp thị - Quảng cáo", "Thông tin - Truyền thông - Quảng cáo", "Truyền hình - Báo chí - Biên tập", "Digital Marketing", "Market Research and Analysis", "Nghiên cứu thị trường (Market Research)"]
+  },
+  "finance": {
+    "name": "Kế toán – Tài chính – Ngân hàng",
+    "aliases": ["ACCOUNTANT", "FINANCE", "BANKING", "Kế toán", "Kiểm toán", "Kế toán - Kiểm toán", "Tài chính", "Ngân hàng", "Chứng khoán", "Tài chính - Đầu tư - Chứng Khoán", "Tài chính - Ngân hàng", "Tài chính - Đầu tư", "Tài chính - Kế toán", "Thuế", "Kế toán nội bộ", "Đầu tư"]
+  },
+  "hr_admin": {
+    "name": "Nhân sự – Hành chính",
+    "aliases": ["HR", "Nhân sự", "Hành chính", "Hành chánh", "Hành chính - Thư ký", "Hành chính - Văn phòng", "Thư ký", "Thư ký - Trợ lý", "Tuyển dụng", "Human Resources"]
+  },
+  "education": {
+    "name": "Giáo dục – Đào tạo",
+    "aliases": ["TEACHER", "Giáo dục", "Đào tạo", "Giáo dục - Đào tạo", "Giảng viên", "Giáo viên", "Education"]
+  },
+  "healthcare": {
+    "name": "Y tế – Chăm sóc sức khỏe",
+    "aliases": ["HEALTHCARE", "Y tế", "Y tế - Chăm sóc sức khỏe", "Y tế - Dược", "Dược", "Dược phẩm", "Chăm sóc sức khỏe", "Điều dưỡng"]
+  },
+  "engineering": {
+    "name": "Kỹ thuật – Cơ khí",
+    "aliases": ["ENGINEERING", "AUTOMOBILE", "Kỹ thuật", "Khoa học - Kỹ thuật", "Cơ khí", "Cơ khí - Chế tạo", "Cơ khí - Ô tô - Tự động hóa", "Điện - Điện tử - Điện lạnh", "Điện", "Điện tử", "Viễn thông", "Điện tử Viễn thông", "Kỹ thuật ứng dụng", "Vận hành - Bảo trì - Bảo dưỡng", "Bảo trì", "Sửa chữa", "Vận hành và bảo trì", "Hỗ trợ kỹ thuật", "Ô tô", "Tự động hóa"]
+  },
+  "construction": {
+    "name": "Xây dựng – Kiến trúc",
+    "aliases": ["CONSTRUCTION", "Xây dựng", "Kiến trúc", "Kiến trúc - Thiết kế nội ngoại thất", "Kiến trúc - Thiết kế nội thất"]
+  },
+  "design": {
+    "name": "Thiết kế – Sáng tạo",
+    "aliases": ["DESIGNER", "ARTS", "Thiết kế", "Thiết kế - Mỹ thuật", "Thiết kế - Sáng tạo nghệ thuật", "Thiết kế đồ họa - Web", "Thiết kế đồ họa", "Thiết kế đồ họa (Graphic Design)", "Graphic Design", "Thiết kế Đồ hoạ", "Giao diện", "Trải nghiệm", "UI", "UX Design", "UI UX", "Software Design", "3D Modeler", "Sáng tạo", "Nghệ thuật", "Hoạt hình", "Illustration"]
+  },
+  "other": {
+    "name": "Ngoài phạm vi 10 nhóm",
+    "aliases": ["AGRICULTURE", "FITNESS", "CHEF", "APPAREL", "AVIATION", "ADVOCATE", "Nông - Lâm - Ngư nghiệp", "Nông nghiệp", "Lâm nghiệp", "Ngư nghiệp", "Luật - Pháp Lý - Tuân thủ", "Pháp luật", "Pháp lý", "Luật", "Khách sạn - Nhà hàng - Du lịch", "Khách sạn - Nhà hàng", "Khách sạn", "Nhà hàng", "Du lịch", "Dệt may - Da giày - Thời trang", "Vận Tải - Lái xe - Giao nhận", "Thu mua - Kho Vận - Chuỗi cung ứng", "Xuất Nhập Khẩu", "Xuất - Nhập khẩu", "Bất động sản", "Chăm sóc khách hàng", "Dịch vụ khách hàng", "Tư vấn dịch vụ khách hàng", "Nghề nghiệp khác", "Lao động phổ thông", "Biên phiên dịch", "Thư viện", "Bảo hiểm", "An ninh - Bảo vệ", "Thực phẩm - Đồ uống", "Công nghệ thực phẩm - Dinh dưỡng", "Sản xuất - Lắp ráp - Chế biến"]
+  }
+}

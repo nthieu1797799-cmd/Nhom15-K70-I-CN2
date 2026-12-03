@@ -1,0 +1,4 @@
+# Chỉ cần khi nhập dataset; không thay đổi thư viện của giao diện.
+mysql-connector-python>=9,<27
+python-dotenv
+pyarrow>=18,<27

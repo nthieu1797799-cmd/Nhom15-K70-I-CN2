@@ -1,6 +1,6 @@
 # File khai báo thư viện cần cài bằng pip; các dòng bên dưới không phải hàm Python.
-# Streamlit dựng giao diện; [auth] cài thêm thành phần hỗ trợ đăng nhập OIDC.
-streamlit[auth]>=1.57
+# Streamlit dựng giao diện, không cần thành phần đăng nhập.
+streamlit>=1.57
 # Trình điều khiển kết nối Python với MySQL.
 mysql-connector-python>=9,<27
 # Tải model mã hóa câu thành vector để so khớp CV/JD.

@@ -1,6 +1,5 @@
-
 /* =================================
-   COREACH AI - MODERN MIX
+   COREACH AI - MODERN MIX (LIGHT)
 ================================= */
 
 :root {
@@ -10,38 +9,38 @@
     --background: #F5F6FA;
     --white: #FFFFFF;
     --text: #252A41;
-    --muted: #7A8197;
-    --border: #E8EAF1;
+    --muted: #646B82;
+    --border: #E2E5F0;
 }
 
 /* =================================
    MAIN BACKGROUND
 ================================= */
 
-.stApp {
-    background: var(--background) !important;
-}
-
+.stApp,
 [data-testid="stMain"] {
     background: var(--background) !important;
+    color: var(--text) !important;
+    font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
 }
 
 [data-testid="stMainBlockContainer"] {
-    padding-top: 2rem;
-    max-width: 1250px;
+    padding-top: 1.5rem !important;
+    padding-left: 2rem !important;
+    padding-right: 2rem !important;
+    max-width: 1280px;
 }
 
 /* =================================
    SIDEBAR
 ================================= */
 
-/* Logo mà app.py của Gia Huy dùng; căn biểu tượng và tên trên cùng một hàng. */
 .brand-lockup {
     display: flex;
     align-items: center;
     gap: 0.6rem;
     color: #FFFFFF;
-    font-size: 1.6rem;
+    font-size: 1.5rem;
     font-weight: 700;
 }
 
@@ -49,10 +48,7 @@
     flex-shrink: 0;
 }
 
-[data-testid="stSidebar"] {
-    background: var(--sidebar) !important;
-}
-
+[data-testid="stSidebar"],
 [data-testid="stSidebar"] > div {
     background: var(--sidebar) !important;
 }
@@ -63,35 +59,42 @@
 [data-testid="stSidebar"] h1,
 [data-testid="stSidebar"] h2,
 [data-testid="stSidebar"] h3 {
-    color: #FFFFFF !important;
+    color: #F4F6FF !important;
 }
 
 [data-testid="stSidebar"] hr {
     border-color: #3A405A !important;
 }
 
-/* Sidebar links */
-
 [data-testid="stSidebar"] a {
-    border-radius: 8px;
-    transition: 0.2s;
+    border-radius: 8px !important;
+    transition: background-color 0.2s ease;
 }
 
 [data-testid="stSidebar"] a:hover {
     background: #343A57 !important;
 }
 
+[data-testid="stSidebar"] a[aria-current="page"],
+[data-testid="stSidebar"] [aria-current="page"] {
+    background: var(--primary) !important;
+    color: #FFFFFF !important;
+}
+
+[data-testid="stSidebar"] a[aria-current="page"] span,
+[data-testid="stSidebar"] a[aria-current="page"] p {
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+}
+
 /* =================================
-   HEADINGS
+   HEADINGS & TEXT
 ================================= */
 
 h1, h2, h3 {
     color: var(--text) !important;
     font-weight: 700 !important;
-}
-
-p {
-    color: var(--text);
+    font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif !important;
 }
 
 /* =================================
@@ -100,59 +103,83 @@ p {
 
 [data-testid="stMetric"] {
     background: var(--white) !important;
-    padding: 20px !important;
+    padding: 16px 18px !important;
     border: 1px solid var(--border) !important;
     border-radius: 14px !important;
-    box-shadow: 0 3px 12px rgba(0,0,0,0.03);
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.03);
 }
 
 [data-testid="stMetricLabel"] {
     color: var(--muted) !important;
+    font-size: 0.92rem !important;
+}
+
+[data-testid="stMetricLabel"] p {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: unset !important;
 }
 
 [data-testid="stMetricValue"] {
     color: var(--primary) !important;
     font-weight: 700 !important;
+    font-size: 1.38rem !important;
+    line-height: 1.3 !important;
+    overflow-wrap: anywhere !important;
+}
+
+[data-testid="stMetricValue"] > div {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: unset !important;
 }
 
 /* =================================
-   FUNCTION CARDS
+   FUNCTION CARDS & EXPANDERS
 ================================= */
 
 [data-testid="stVerticalBlockBorderWrapper"] {
     background: var(--white) !important;
     border: 1px solid var(--border) !important;
     border-radius: 14px !important;
-    padding: 12px !important;
-    transition: 0.25s ease;
+    padding: 14px !important;
+    transition: 0.2s ease;
 }
 
 [data-testid="stVerticalBlockBorderWrapper"]:hover {
     border-color: var(--primary) !important;
-    box-shadow: 0 5px 18px rgba(108,99,255,0.10);
+    box-shadow: 0 5px 18px rgba(108, 99, 255, 0.10);
+}
+
+[data-testid="stExpander"] {
+    background: var(--white) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
 }
 
 /* =================================
-   BUTTONS
+   BUTTONS & LINKS
 ================================= */
 
-.stButton > button {
+.stButton > button[kind="primary"] {
     background: var(--primary) !important;
-    color: white !important;
+    color: #FFFFFF !important;
     border: none !important;
     border-radius: 9px !important;
     font-weight: 600 !important;
-    transition: 0.2s ease;
 }
 
-.stButton > button:hover {
+.stButton > button[kind="primary"]:hover {
     background: var(--primary-hover) !important;
-    transform: translateY(-2px);
 }
 
-/* =================================
-   PAGE LINKS
-================================= */
+.stButton > button[kind="secondary"] {
+    background: var(--white) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 9px !important;
+    font-weight: 600 !important;
+}
 
 .stPageLink a {
     border-radius: 9px !important;
@@ -164,12 +191,13 @@ p {
 }
 
 /* =================================
-   INPUT FIELDS
+   INPUT FIELDS & FILE UPLOADER
 ================================= */
 
 .stTextInput input,
 .stTextArea textarea {
-    background: white !important;
+    background: var(--white) !important;
+    color: var(--text) !important;
     border: 1px solid var(--border) !important;
     border-radius: 9px !important;
 }
@@ -179,36 +207,20 @@ p {
     border-color: var(--primary) !important;
 }
 
-/* =================================
-   FILE UPLOADER
-================================= */
-
 [data-testid="stFileUploader"] {
-    background: white !important;
+    background: var(--white) !important;
     border: 1px dashed #B9B5E8 !important;
     border-radius: 12px !important;
     padding: 12px !important;
 }
 
-/* =================================
-   ALERTS
-================================= */
-
 [data-testid="stAlert"] {
     border-radius: 10px !important;
 }
 
-/* =================================
-   DIVIDERS
-================================= */
-
 hr {
     border-color: var(--border) !important;
 }
-
-/* =================================
-   RESPONSIVE
-================================= */
 
 @media (max-width: 768px) {
     [data-testid="stMainBlockContainer"] {

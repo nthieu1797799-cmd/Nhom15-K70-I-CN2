@@ -1,0 +1,536 @@
+{
+  "date": "2026-12-03",
+  "status": "completed",
+  "workspace": "D:\\Nhom15-K70-I-CN2-1",
+  "backup_directory": "D:/Coreach_AI_backups/cleanup-20261203-001",
+  "archive": "D:/Coreach_AI_backups/cleanup-20261203-001/removed-files.zip",
+  "selected_roots": {
+    ".recovery": "Bản sao trước khôi phục/tích hợp; không chạy trong web.",
+    "Coreach_AI/data/reports": "Báo cáo đã sinh; script chuẩn hóa/kiểm kê có thể tạo lại.",
+    "Coreach_AI/utils/database.py": "Module MySQL/đăng nhập/lịch sử cũ không còn được web hoặc CLI nhập dữ liệu gọi.",
+    "Coreach_AI/tests/test_database_history.py": "5 bài kiểm thử chỉ dành cho module database cũ đã ngừng sử dụng.",
+    "Coreach_AI/__pycache__": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn.",
+    "Coreach_AI/app_pages/__pycache__": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn.",
+    "Coreach_AI/components/__pycache__": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn.",
+    "Coreach_AI/data/__pycache__": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn.",
+    "Coreach_AI/tests/__pycache__": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn.",
+    "Coreach_AI/utils/__pycache__": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+  },
+  "files": [
+    {
+      "path": ".recovery/before-branch-update-20261202-192105.zip",
+      "bytes": 341706,
+      "sha256": "1adec9a609d73bee4524f67177480071003a33b068c7b6ebb2077fdb33b13d4c",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/before-restore-20261123-211833.zip",
+      "bytes": 18958,
+      "sha256": "2fed4a4f3a5103edd4104a28226087b4b4c29539a9c96e069361815ec127a7c6",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/README-before-refactor.md",
+      "bytes": 24336,
+      "sha256": "747737828c92cded3994b0a89e85ae59048026522f10741683c5d7b83cf4764c",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/gia-huy-pages-before-integration/cv_analysis.py",
+      "bytes": 1075,
+      "sha256": "633e6c73d066ce3021147b1dd6a19e1d597ae25f35dadf3e963249dbd225ba73",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/gia-huy-pages-before-integration/cv_screening.py",
+      "bytes": 4491,
+      "sha256": "5ea2b44658a0046e422bda4f6e8928eb76221e82534c8af943b7ca875875215d",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/gia-huy-pages-before-integration/dashboard.py",
+      "bytes": 3255,
+      "sha256": "afb7b595ddf21a62ac0dd5dd73a65856441cf4382965a29c2e536b2fb4c44f0c",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/gia-huy-pages-before-integration/interview_report.py",
+      "bytes": 916,
+      "sha256": "a74e1fedd8c9aa464a2eb610ebf4d3d91b5bd494a3945644fe5685853d5845e3",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/gia-huy-pages-before-integration/mock_interview.py",
+      "bytes": 1311,
+      "sha256": "40d8a9bffea3f6d29658273fae5698da57ba19c2e13fa5acb67de318c56bc093",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/refactor-unused/components/header.py",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/refactor-unused/components/sample_picker.py",
+      "bytes": 1532,
+      "sha256": "9b081c684b460b3fc104494a997666a941c2b3e1612c4d42f6f8c565f97aee52",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/refactor-unused/components/sidebar.py",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": ".recovery/refactor-unused/utils/helpers.py",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "Bản sao trước khôi phục/tích hợp; không chạy trong web."
+    },
+    {
+      "path": "Coreach_AI/data/reports/industries-files-preview.json",
+      "bytes": 397256,
+      "sha256": "eb1d221f1c6c91ecfe473f3b1809d1611dcd81ff6713c556b7d3aa50ccc6ad32",
+      "reason": "Báo cáo đã sinh; script chuẩn hóa/kiểm kê có thể tạo lại."
+    },
+    {
+      "path": "Coreach_AI/data/reports/industries-mysql-apply.json",
+      "bytes": 397261,
+      "sha256": "73a9392c5d7519e60aade01f2baea953a91ac10b83dd30952fcf8b3def7eab43",
+      "reason": "Báo cáo đã sinh; script chuẩn hóa/kiểm kê có thể tạo lại."
+    },
+    {
+      "path": "Coreach_AI/data/reports/industry_inventory.json",
+      "bytes": 468602,
+      "sha256": "a1a0d3ea86deb3ac7fe9832f1610dc767b504cc9ce4b3ae1f92126c6c18e5d49",
+      "reason": "Báo cáo đã sinh; script chuẩn hóa/kiểm kê có thể tạo lại."
+    },
+    {
+      "path": "Coreach_AI/data/reports/industry_inventory_jd_components.txt",
+      "bytes": 16433,
+      "sha256": "10f98ffa201873a96e409f1d12fc7987d4734db9c22a6e5499b18788072e48d7",
+      "reason": "Báo cáo đã sinh; script chuẩn hóa/kiểm kê có thể tạo lại."
+    },
+    {
+      "path": "Coreach_AI/data/reports/industry_inventory_jd_labels.txt",
+      "bytes": 420109,
+      "sha256": "5ace80f821430841d642c2c1462d192dc25fe6e2c8e2235b8f6162ab8d9e606a",
+      "reason": "Báo cáo đã sinh; script chuẩn hóa/kiểm kê có thể tạo lại."
+    },
+    {
+      "path": "Coreach_AI/data/reports/industry_inventory_summary.txt",
+      "bytes": 5504,
+      "sha256": "5d9bb8255db251ec6f62a67e75323d17f23e9a687d23cdbd63a747f7e4a67cba",
+      "reason": "Báo cáo đã sinh; script chuẩn hóa/kiểm kê có thể tạo lại."
+    },
+    {
+      "path": "Coreach_AI/data/reports/nhan_cv_cho_gan_tu_file.txt",
+      "bytes": 667,
+      "sha256": "6288a06809bdbecd37855d02bf9fbbba54605aa81a29cd55a2f1fdbaf6dac80c",
+      "reason": "Báo cáo đã sinh; script chuẩn hóa/kiểm kê có thể tạo lại."
+    },
+    {
+      "path": "Coreach_AI/data/reports/nhan_jd_cho_gan_tu_file.txt",
+      "bytes": 383094,
+      "sha256": "91c951c1cb41928cc0b10bfd0978fa0311fb0b0952a9166c576692bd9c917cfd",
+      "reason": "Báo cáo đã sinh; script chuẩn hóa/kiểm kê có thể tạo lại."
+    },
+    {
+      "path": "Coreach_AI/utils/database.py",
+      "bytes": 8883,
+      "sha256": "953bcbf5682ae454996d5d0dc30eb05d9264f739e9e85640213896d627da7805",
+      "reason": "Module MySQL/đăng nhập/lịch sử cũ không còn được web hoặc CLI nhập dữ liệu gọi."
+    },
+    {
+      "path": "Coreach_AI/tests/test_database_history.py",
+      "bytes": 3932,
+      "sha256": "27c48ee73e79eb0357c2f9a48b039ab276eda0864fc3d54f9944845664402c3b",
+      "reason": "5 bài kiểm thử chỉ dành cho module database cũ đã ngừng sử dụng."
+    },
+    {
+      "path": "Coreach_AI/__pycache__/app.cpython-315.pyc",
+      "bytes": 5761,
+      "sha256": "84e13cc10ee39a39454d05f43f9fb4d2e00f25dd66a6a1e2b0f76d9e54a4ed89",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/app_pages/__pycache__/analysis_history.cpython-315.pyc",
+      "bytes": 3870,
+      "sha256": "fb3a8771f7a2903767babd9438329d8015dc982af03b13e605dfdbdb1ffa00cd",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/app_pages/__pycache__/cv_analysis.cpython-315.pyc",
+      "bytes": 17488,
+      "sha256": "7e43774bcd0d6865382d8470e6bebcb762263fa31ed590be558e3b40bba69cc2",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/app_pages/__pycache__/cv_screening.cpython-315.pyc",
+      "bytes": 27044,
+      "sha256": "1e5db4954674fc36d83cf814615d7087154ad4f64aac6f6fcead06adb4465cb9",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/app_pages/__pycache__/dashboard.cpython-315.pyc",
+      "bytes": 5245,
+      "sha256": "7b666f109b6e9e3a97a78667801089dfc79917978a6dc8e06175d528b5e60aab",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/app_pages/__pycache__/interview_report.cpython-315.pyc",
+      "bytes": 1439,
+      "sha256": "18ea046156c2476abe96183d1e79adae77873163a68075684857373c1d91b565",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/app_pages/__pycache__/mock_interview.cpython-315.pyc",
+      "bytes": 5747,
+      "sha256": "0b410f3daca2d94d9737ce33242adb01311162d49513f6ebd9328255eedbbd9a",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/components/__pycache__/cv_feedback.cpython-315.pyc",
+      "bytes": 4572,
+      "sha256": "c8af62e95cfae92f8a4f1320f748166b83d2a5b5c8190bf36daf604ad4c84a4a",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/components/__pycache__/header.cpython-315.pyc",
+      "bytes": 132,
+      "sha256": "0e815da2b8093e86540c7c173878358037488d4e66240ebff9549b89d9227791",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/components/__pycache__/sample_picker.cpython-315.pyc",
+      "bytes": 2177,
+      "sha256": "8a13c2353f752d501986728ebcb8be8ffe344e1df204576c8eb5714603a5fd05",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/components/__pycache__/sidebar.cpython-315.pyc",
+      "bytes": 133,
+      "sha256": "46c338db3583dbe2ba26c8ac649d2c3c0452be492e4d1385c2c0dfbb244a58d4",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/data/__pycache__/build_sample_index.cpython-315.pyc",
+      "bytes": 21809,
+      "sha256": "332ed1527cc90bde2ad107c00c2966586082e7579ffe122f470c45ddf8c43866",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/data/__pycache__/db_cli.cpython-315.pyc",
+      "bytes": 2653,
+      "sha256": "a4a256a426c32193c69189d56bf287a17e2945c9e99a3b4620537c8d46d8bed1",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/data/__pycache__/import_samples.cpython-315.pyc",
+      "bytes": 12422,
+      "sha256": "6df6788ead94bbc3a941f8d54f0953754d7dbd7a172fbe91fb77b521fbb58ac1",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/data/__pycache__/normalize_industries.cpython-315.pyc",
+      "bytes": 12040,
+      "sha256": "42681a1c06b48fc9841d97cae994106eb227e053f0fab3220d7a043886d3bcae",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_ba_acceptance.cpython-315.pyc",
+      "bytes": 24146,
+      "sha256": "42f8566bbe368fce86da63b127ce45509b4c5a43ceca253a84f0a0e770a9895a",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_current_analysis.cpython-315.pyc",
+      "bytes": 12504,
+      "sha256": "69f272ea36f85d98ffbbe72e311499184e1d974bd9dcf756eea2c2a8aa7cb7ce",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_cv_parser.cpython-315.pyc",
+      "bytes": 8111,
+      "sha256": "56d5e18ea39c8af2e3c486b43b9d9ce98fd3debffea38b2cf91a0a9ffe0f5a03",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_cv_reader.cpython-315.pyc",
+      "bytes": 3483,
+      "sha256": "f2fbc1d78c65f89986611dbfc950b95fa30331aa500fcf4c5e2322359debb8d8",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_cv_screening.cpython-315.pyc",
+      "bytes": 8490,
+      "sha256": "4586600382a55bfd15e91ea9413ba453406c4bee34c015a500aad4586e89d631",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_database_history.cpython-315.pyc",
+      "bytes": 8977,
+      "sha256": "2a208f5e42a3aa2779731a3da34eb45dcff0139d7a416b88ea6175bd1865c32f",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_feedback.cpython-315.pyc",
+      "bytes": 3759,
+      "sha256": "e0ae98924332c6c2663845f25320c52feef005de02acf7acf73df902eb324ee2",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_import_samples.cpython-315.pyc",
+      "bytes": 7175,
+      "sha256": "e71c7117b17795f9da3224fc830d8b65d18e9eb1a6baf5816db004e1ba2a2d1c",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_industries.cpython-315.pyc",
+      "bytes": 7955,
+      "sha256": "ef936d46e7bdcf3e64ffa6f33021aa78eb0daba5c49d696cc2d10f5865015cf1",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_regressions_and_interview.cpython-315.pyc",
+      "bytes": 11578,
+      "sha256": "95d95bedef37b50b2513135d5204ae4e7498a80df74fef4bef3e02140657ce5e",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_session_history.cpython-315.pyc",
+      "bytes": 16922,
+      "sha256": "1ef45702d1dcd5857d51f42f071559fddbf886d9ebbe5a74e69b85417b6ae388",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/tests/__pycache__/test_ui_end_to_end.cpython-315.pyc",
+      "bytes": 8886,
+      "sha256": "b1658ad51fe0eefe31a8dca10a4c8548eb34a2f22724070f34852dc05d979d97",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/auth.cpython-315.pyc",
+      "bytes": 3895,
+      "sha256": "825c77bb7a52030c31d82d6ff2cea4ddff1234a5b18214d3522a2ebbff568235",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/contracts.cpython-315.pyc",
+      "bytes": 20722,
+      "sha256": "f696158abf69710b9502d80426ab1d5f1e922c7418a26c8ed386dba216fcb5e5",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/cv_reader.cpython-315.pyc",
+      "bytes": 5796,
+      "sha256": "a1d4e95e591eef3228814410badddf952d333a4df972615ddba28437d7852173",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/database.cpython-315.pyc",
+      "bytes": 12238,
+      "sha256": "6517570bb10f0546b94f54f2db0b7054061e63c0cdf029129fe12f8d610f8e62",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/extraction.cpython-315.pyc",
+      "bytes": 53598,
+      "sha256": "942fc6602d12fe5a25714be39c7ca4beacbb17c8b7ae37ecb3cf9d3bd1381bd4",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/feedback.cpython-315.pyc",
+      "bytes": 24534,
+      "sha256": "a0d6baa37d6415a4cd9bf7cf885f430765dce545b7e925531c0ce5bfaabeae39",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/helpers.cpython-315.pyc",
+      "bytes": 128,
+      "sha256": "351e76957ca93b94113346d813f1a8e9877bcc91224046c1729d376c0b9f4f9b",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/history.cpython-315.pyc",
+      "bytes": 4347,
+      "sha256": "29f6b0b1acad9a21cbe56b5ebe7709559f21b9f237d82f6e8ee5dac025150a7a",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/industries.cpython-315.pyc",
+      "bytes": 3276,
+      "sha256": "83a9e49c34793abcc202a6d916c0d74d7938d3ca64052ef54aa49dbe07ab7caa",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/interview.cpython-315.pyc",
+      "bytes": 25967,
+      "sha256": "b596d0847a65e5133a7f375a97abd8a540d4e98246c2911bc0cc5d8fd7116fe7",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/matching.cpython-315.pyc",
+      "bytes": 41750,
+      "sha256": "ec83e73a58d459db3dee55d2bc7213f4028dc3ac9544ac1c10f756a3e68ac4f3",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/parser.cpython-315.pyc",
+      "bytes": 16315,
+      "sha256": "3ea249121a28d7dec84709a12a225049de8761278cfdb28ba1d4851149d62630",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/pdf_export.cpython-315.pyc",
+      "bytes": 12715,
+      "sha256": "9e756d4f0a8f7fd6942c8db3d419a0592715089b7b6ee76d7da3b0c3ab55c334",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/pdf_reader.cpython-315.pyc",
+      "bytes": 9174,
+      "sha256": "b46485c0d57562585b42b21dbe7ef1ffc1aedf681e3a13f9c97e642141aacfc9",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/policy.cpython-315.pyc",
+      "bytes": 3255,
+      "sha256": "a51b1f0e6fe293035a7ed61aa20ab79ae9ee70fc2e5afa552c62e8f31e1f5198",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/privacy.cpython-315.pyc",
+      "bytes": 7158,
+      "sha256": "8ca2dc44e172cd8b781e69bc3f31c175d273037a06b1bbf7474348c45e5b893c",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/retrieval.cpython-315.pyc",
+      "bytes": 18429,
+      "sha256": "121895ec45d784b8266de4fe0b328f250c0a71e6610e74fb1a877f0f8860fcae",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    },
+    {
+      "path": "Coreach_AI/utils/__pycache__/scoring.cpython-315.pyc",
+      "bytes": 7873,
+      "sha256": "4dd49886f4a39319098f0f193455d303b03fede8f6799a9324eec8e040506920",
+      "reason": "Bytecode Python tự sinh; có thể tạo lại từ mã nguồn."
+    }
+  ],
+  "total_files": 67,
+  "total_bytes": 3015009,
+  "protected_sha256": {
+    "Coreach_AI/app.py": "7519a54ac7c767152b12e32fe58ee57287c3c1c1efcade4c5f9af9aab938728e",
+    "Coreach_AI/requirements.txt": "4853cfb6a2425c6a0f9195f0c878fc1ebbaf2ae6d3a4dcf4c42c816f88e95533",
+    "Coreach_AI/.streamlit/config.toml": "5f89f0756b039a745667b5a7773e68a98af9a7cf0890bdaa2374630da9939750",
+    "Coreach_AI/app_pages/cv_analysis.py": "ce4e4646040b5a119811ea96e065cc69e0f0db6554fc24874396a6543211f788",
+    "Coreach_AI/app_pages/cv_screening.py": "c8a655de893c8ecd7434391143096167533a6b96b45a54ab8db334f904cb4bd0",
+    "Coreach_AI/app_pages/dashboard.py": "90df730761e55bc561d21da69733e9eb5b185d6eb53ce06aefb2d3a1f79847ca",
+    "Coreach_AI/app_pages/interview_report.py": "1ac0f8517626526f06108aa819e43bf8f5266fe2247e1bb5f7988617781959ba",
+    "Coreach_AI/app_pages/mock_interview.py": "61365667727665a830c49b25761a8bef8e35ed653ca78bb63f71d1326a01bfe1",
+    "Coreach_AI/assets/code_icon.svg": "7715d49f82753a57a29b406d6e2be0458a32205ff707332724449a456c44634b",
+    "Coreach_AI/assets/style.css": "f313d4f4c4930568a28b94db30cae8cd07c99c6f8f6f228ffd80907b7a88ce4e",
+    "Coreach_AI/components/cv_feedback.py": "9deddbe983a42511a163d1dd3765ed289a102aeb44bf3253b28d996acefa6935",
+    "Coreach_AI/data/archive_unlabeled_jds.sql": "0d1f7aa992e2cfe89dfd8e64de1507240978cda5a74764b9b02ade4ed2c85cf0",
+    "Coreach_AI/data/assign_remaining_jd_industries.sql": "918d08b76566bd5349bed8ecc017e26bc0e3de2e4a1f57b80a92d9e1962215da",
+    "Coreach_AI/data/audit_industry_labels.py": "ffda7ed3e86fea672a0683972227a741fed0ffbc4517d9c237719bfd7fd2e4db",
+    "Coreach_AI/data/build_sample_index.py": "79118c7625126860eed76ef64adbe3dd1f3e23f4fccdb80fa22941464d434973",
+    "Coreach_AI/data/db_cli.py": "46c4fecc5fb14b9c371855978d53b757d9b1fc5603b13dffbc0059409f4c6572",
+    "Coreach_AI/data/import_samples.py": "7dfd00682fe290cff672d5252c5542ec9177a73d104fda73c659c2de9045959b",
+    "Coreach_AI/data/industries.json": "872cd74958d51f54c8dd3a54b3a94ca2c8cc88c45eb8e00e0fd530ff1db05780",
+    "Coreach_AI/data/list_unassigned_industries.sql": "86e0d24534c9bb0507d1a83f358c955fd2ac27065e90c94ed53369173d683491",
+    "Coreach_AI/data/migrate_legacy.sql": "fd78d72a1b3ef51e71e5f124b4002bc7fa18bdedd8e8ef614dd37bcf34cee583",
+    "Coreach_AI/data/normalize_industries.py": "b9651bc976ea6b3387136515fc98a4cd13e0e8ba0ae8bc4d795b3e5a29a61108",
+    "Coreach_AI/data/requirements-import.txt": "34679aa46d44b713b20a38d60569a240dbbc212564f4de67e08e2ce9bb471154",
+    "Coreach_AI/data/restore_unlabeled_jds.sql": "2bff451c6a54807ac0c6ba8ca9de079665aaf00544d5cad71dbbb8a50bc12d69",
+    "Coreach_AI/data/schema.sql": "f2d8cdbb604fe77d967b910ed6a61d731413376d5b37a6b392e8a9b298658e12",
+    "Coreach_AI/data/seed_demo.sql": "e39e3c068046cb57615e21a1ae2a30c62deeb8d1d4423f074ac9bca014967135",
+    "Coreach_AI/data/skill_taxonomy.json": "db5b7d63aa201140591e20d8568236b985b44e65c872cbc405f15e0aac0fb6d0",
+    "Coreach_AI/data/view_labeled_samples.sql": "a5761ecf8e7b185acfd44eb7285a31a7b6c108a90f90989a4c099ea768f307da",
+    "Coreach_AI/data/view_samples_light.sql": "7afa6652db8cc2630997581037c6ebf43526b74eb088711b43d521b4d76c900e",
+    "Coreach_AI/tests/eval_benchmark.py": "a7d108855d9c793830ac8c76ed367a517e5aab8189577b4e6c48384c2212bc5c",
+    "Coreach_AI/tests/test_ba_acceptance.py": "9750547fcbb079bb51665ec1b98dab2590c004d1793a99d1bb4ba2f7f12a2b56",
+    "Coreach_AI/tests/test_current_analysis.py": "ca8869b2e89b0a26be4497aac8961bd938d22f62e5f50e4b1e801ac426b29ab6",
+    "Coreach_AI/tests/test_cv_parser.py": "21d636fcc5cb10ac263c3bdf8959712c3782b00334f2df787db79156f90c4e43",
+    "Coreach_AI/tests/test_cv_reader.py": "d569b8b544c09184b766c7940c7650962f3d8e566919f394e7e66b76eaeadc61",
+    "Coreach_AI/tests/test_cv_screening.py": "2e9df027a5fbc7907dab36f8fe923b49268e46f8c54623e558bd0a7a54095e18",
+    "Coreach_AI/tests/test_feedback.py": "fdfe7a625fe9f2c2145b9e7f83986802bcf1ccfd7e2245d07afc2574c5129a74",
+    "Coreach_AI/tests/test_import_samples.py": "1416a0d35a4cf61400955e40424450aa6ec3cc09feb7bc3d52499a31b1f01ab3",
+    "Coreach_AI/tests/test_industries.py": "62982c2f5d4432563edac4b6c58818b1f62e6c05c6052a5d74d5028a37bffd5c",
+    "Coreach_AI/tests/test_regressions_and_interview.py": "7d433bc72506f98d664c3161b0064ab102cac65d568a2cfdeefab9b7421c031c",
+    "Coreach_AI/tests/test_ui_end_to_end.py": "a5c757c8ca1222beec418e8e6e791b741a6e7e39c74161762da39156392df9d4",
+    "Coreach_AI/utils/contracts.py": "687766309500dccba0d5493ca3f1696a46d7c4cab65ea6a573c80d2b3c5ca8e1",
+    "Coreach_AI/utils/cv_reader.py": "88f3303db06f6cfa365f15ff262c5dd1c308bcc6fb3b7d2fa76d3f357f782040",
+    "Coreach_AI/utils/extraction.py": "92f2994cf85e89c96df2071d4ca81c201604f9021ecfba00b04072b8283f9e57",
+    "Coreach_AI/utils/feedback.py": "b81b7220861c7f42ed5feb2db1d0e4c6b4b4c3977ff1c98a34c079810a8693eb",
+    "Coreach_AI/utils/industries.py": "a7f7ab1097728a08efcde5ae821f6fbc4b0d6736eb15f7559c89c636b8ee9460",
+    "Coreach_AI/utils/interview.py": "0a238009e6551334550292f4f96605409b09fde2827e629e79576020641395b4",
+    "Coreach_AI/utils/matching.py": "1dbd2c0e76c7638280cf884ba42c55b8d93432ce7c515870f17e0fab87d4dd27",
+    "Coreach_AI/utils/parser.py": "708ed68b1635f6311ff6915e4a058e3fd92b402e234661a64ade6bdd77bed17b",
+    "Coreach_AI/utils/pdf_export.py": "8fd1e521bd6bac6f81efec00c363cff8a2bfb4ea9896781311ad21008ab678a1",
+    "Coreach_AI/utils/pdf_reader.py": "5120251d4fa9c11b006328c67e4099134cc00bfcd820115567e9559e27579a65",
+    "Coreach_AI/utils/policy.py": "1997684d10c6ac65a38d8a80bcb2857591e7bd3c449019381674cb64c326c170",
+    "Coreach_AI/utils/privacy.py": "040ba0a57106825a6660a3fb8f1bcdce168dde7c6996884371a345364a806f2e",
+    "Coreach_AI/utils/retrieval.py": "396a1e9da72bdbd1850a9bd8df59f958c82acf7ba48d9d1a292f3ea0e834f52f",
+    "Coreach_AI/utils/scoring.py": "019824326bc076e0bb123af5f15cc945262a184edbe8695c805e7eae31ccde1d",
+    "Coreach_AI/data/eval/labeled_pairs.json": "039664c4b453a7742d762b09ab83142704d8f80a18b56f5e9d3ebd4c0cd8fdd6",
+    "Coreach_AI/data/eval/retrieval_queries.json": "681d238fdc9275cc27d9f91c73ab905165e30e9436dbee8c6847e9e5f7f2bf36",
+    "Coreach_AI/data/index/active_version.txt": "2485f4d55aae6c5b073114bc4c4b1907c0abae14166281beee7d93f76ebf41fc",
+    "Coreach_AI/data/raw/Resume.csv": "816a7cd985a9a41e3ce8d1e83cb7e1beb1e854a89c1cf1fd0d75494faaa0559d",
+    "Coreach_AI/data/raw/Resume.source.json": "6f6f9fa3286278427ed216c6dec3bc0fca12bb59cbaf509776a7e3f98ab2e0ca",
+    "Coreach_AI/data/raw/tinix_jds.parquet": "4d5e11b58490edc40900386986de71e844cd9f0f3a5fc714418747f66462f834",
+    "Coreach_AI/data/raw/tinix_jds.source.json": "6a448687c26db152c1273500b39d067a0ce6cb2a91e9749d2d1b3c9fa40c78ad",
+    "Coreach_AI/data/index/v1.0.0/embeddings.npy": "623904ea42bdece8281107b9d99e1ecaf989ead9f30fa295395c91f9f15987ee",
+    "Coreach_AI/data/index/v1.0.0/index.json": "83d1133ace5c702dffe63c0166050573d9d4b615ce27f8857da145d54da664a5",
+    ".streamlit/config.toml": "5f89f0756b039a745667b5a7773e68a98af9a7cf0890bdaa2374630da9939750",
+    ".streamlit/secrets.toml.example": "141d22123f59fd63975f52eb26cfd796c67d4c32f1c3d27dffa9da901cf42a08",
+    "docs/BA_Coreach_AI_Chi_Tiet.docx": "085992e25945d0aedb9b4661b16a8641bae92561d46551bd55dc0112e8467598",
+    "output/pdf/BA_Coreach_AI_Chi_Tiet.pdf": "442af8deedce2384ac26c76598c4a7ee1b028c2544ce917cb111ac97152c67df"
+  },
+  "verification": {
+    "before_tests": {
+      "run": 62,
+      "passed": 62
+    },
+    "after_tests": {
+      "run": 57,
+      "passed": 57,
+      "archived_legacy_tests": 5,
+      "external_services_mocked": true
+    },
+    "runtime": {
+      "pages_checked": 5,
+      "statuses": [
+        "ready",
+        "ready",
+        "ready",
+        "ready",
+        "ready"
+      ],
+      "exceptions": 0,
+      "console_tracebacks": 0,
+      "verification_only_server": true,
+      "existing_user_server_restarted": false,
+      "paid_api_called": false
+    },
+    "protected_files_unchanged": 66,
+    "archive_sha256_verified_files": 67,
+    "recreated_cache_files": [],
+    "retrieval": {
+      "status": "complete",
+      "mode": "BM25 local index, model=None",
+      "samples": {
+        "jd_samples": 3,
+        "cv_samples": 3
+      }
+    }
+  },
+  "notes": [
+    "Không thực thi SQL hoặc sửa MySQL.",
+    "Giữ dữ liệu raw, index, từ điển ngành/kỹ năng, BA, test còn dùng, công cụ bảo trì, .env, môi trường Python và cache model.",
+    "Không chỉnh sửa app.py, các trang giao diện, CSS, cấu hình theme hay mã chấm điểm."
+  ]
+}

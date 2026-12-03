@@ -18,5 +18,6 @@ EXECUTE copy_jds;
 DEALLOCATE PREPARE copy_jds;
 
 -- Giữ employer_jds làm bản sao dự phòng; chương trình mới chỉ đọc sample_jds.
+-- Sau khi sao chép, chạy normalize_industries.py --source mysql --apply để điền mã ngành.
 -- cv_analyses chứa kết quả phân tích cũ, không phải thư viện CV mẫu.
 -- Không chuyển vào lịch sử cá nhân vì chưa xác định được chủ sở hữu từng dòng.
