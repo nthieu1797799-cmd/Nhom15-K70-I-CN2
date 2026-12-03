@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from utils.interview import RUBRIC_LABELS_VI, summarize_interview_report
+from utils.interview import RUBRIC_LABELS_VI, calculate_final_score, summarize_interview_report
 
 st.title(":material/assessment: Báo cáo phỏng vấn (P1)")
 st.write("Tổng hợp kết quả các lượt phỏng vấn đã đánh giá trong phiên hiện tại (không làm thay đổi điểm CV–JD).")
@@ -41,6 +41,11 @@ c4.metric(
 
 st.divider()
 st.subheader("Chi tiết theo tiêu chí rubric")
+if st.session_state.get("interview_fullscreen_required"):
+    exits = st.session_state.get("completed_fullscreen_exit_count", 0) if st.session_state.get("interview_ended") else st.session_state.get("fullscreen_exit_count", 0)
+    st.metric("Điểm mô phỏng sau điều chỉnh DVS", f"{calculate_final_score(summary['overall_score'], exits):g}/100")
+    st.caption(f"Số lần thoát toàn màn hình: {exits}. Điểm tổng hợp chuyên môn phía trên không bị thay đổi.")
+
 for key, label in RUBRIC_LABELS_VI.items():
     val = scores.get(key)
     st.write(f"- **{label}:** {f'{val:.1f}/100' if val is not None else 'N/A (chưa có câu hỏi hành vi)'}")

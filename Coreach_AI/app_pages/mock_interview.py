@@ -3,6 +3,7 @@
 import streamlit as st
 
 from utils.interview import (
+    MAX_QUESTIONS,
     RUBRIC_LABELS_VI,
     end_interview,
     generate_speech,
@@ -18,6 +19,10 @@ st.session_state.setdefault("current_question", "")
 st.session_state.setdefault("interview_ended", False)
 st.session_state.setdefault("interview_pending", False)
 st.session_state.setdefault("interview_context", {})
+st.session_state.setdefault("is_fullscreen", False)
+st.session_state.setdefault("fullscreen_exit_count", 0)
+st.session_state.setdefault("fullscreen_monitor_version", 0)
+st.session_state.setdefault("is_monitoring", False)
 
 st.title(":material/mic: Phỏng vấn thử (P1)")
 st.write("Luyện trả lời phỏng vấn theo vị trí và độ khó; câu trả lời được đánh giá theo rubric 0–4 trong phiên hiện tại.")
@@ -53,16 +58,44 @@ use_cv_jd_context = st.checkbox(
 st.divider()
 st.subheader("Phòng phỏng vấn")
 
+active_interview = bool(st.session_state.current_question) and not st.session_state.interview_ended
+require_fullscreen = st.checkbox(
+    "Mô phỏng phỏng vấn có theo dõi toàn màn hình (DVS)",
+    key="enable_fullscreen_monitor",
+    disabled=active_interview,
+)
+if require_fullscreen:
+    from components.fullscreen_monitor import render_fullscreen_monitor
+
+    st.caption(
+        "Bật toàn màn hình để bắt đầu và trả lời. Chỉ ghi số lần thoát khi trang phỏng vấn đang mở. "
+        "Điểm mô phỏng giữ nguyên khi thoát 0–1 lần; giảm 30%, 50%, 70%, 100% khi thoát 2, 3, 4, từ 5 lần. "
+        "Điểm chuyên môn vẫn được hiển thị riêng."
+    )
+    monitor = render_fullscreen_monitor(
+        f"fullscreen_monitor_{st.session_state.fullscreen_monitor_version}",
+        st.session_state.is_monitoring,
+        exit_count=st.session_state.fullscreen_exit_count,
+    )
+    if monitor.is_fullscreen is not None:
+        st.session_state.is_fullscreen = bool(monitor.is_fullscreen)
+    if monitor.exit_count is not None and st.session_state.is_monitoring:
+        st.session_state.fullscreen_exit_count = max(st.session_state.fullscreen_exit_count, int(monitor.exit_count))
+    if active_interview and not st.session_state.is_fullscreen:
+        st.warning("Bạn đã thoát toàn màn hình. Bật lại để tiếp tục trả lời.")
+
+answered = len(st.session_state.interview_history)
+st.progress(min(answered / MAX_QUESTIONS, 1.0), text=f"Đã trả lời {answered}/{MAX_QUESTIONS} câu hỏi")
+
 with st.container(border=True):
     btn_col1, btn_col2 = st.columns(2)
     with btn_col1:
-        if st.button("Bắt đầu phỏng vấn", type="primary", width="stretch", key="start_interview_btn"):
-            start_interview(
-                job_position,
-                difficulty,
-                use_cv_jd_context=use_cv_jd_context,
-                snapshot=snapshot,
-            )
+        st.button(
+            "Bắt đầu phỏng vấn", type="primary", width="stretch", key="start_interview_btn",
+            on_click=start_interview, args=(job_position, difficulty),
+            kwargs={"use_cv_jd_context": use_cv_jd_context, "snapshot": snapshot, "require_fullscreen": require_fullscreen},
+            disabled=active_interview or (require_fullscreen and not st.session_state.is_fullscreen),
+        )
     with btn_col2:
         if st.session_state.current_question and not st.session_state.interview_ended:
             if st.button("Kết thúc phỏng vấn", width="stretch", key="end_interview_btn"):
@@ -76,7 +109,10 @@ with st.container(border=True):
     else:
         st.info("Chọn vị trí, độ khó và bấm 'Bắt đầu phỏng vấn' để nhận câu hỏi đầu tiên.")
 
-    active_turn = bool(st.session_state.current_question) and not st.session_state.interview_ended
+    active_turn = (
+        bool(st.session_state.current_question) and not st.session_state.interview_ended
+        and (not st.session_state.get("interview_fullscreen_required") or st.session_state.is_fullscreen)
+    )
 
     audio_file = st.audio_input(
         "Ghi âm câu trả lời (không bắt buộc)",
@@ -129,9 +165,12 @@ with st.container(border=True):
         r2c2.metric("STAR", f"{rub['star_method']}/4" if rub["star_method"] is not None else "N/A", border=True)
         st.write(latest["feedback"])
 
-        audio_response = generate_speech(latest["feedback"])
-        if audio_response is not None:
-            st.audio(audio_response, format="audio/mp3")
+        if st.session_state.get("feedback_audio_turn") != latest["turn_id"]:
+            audio_response = generate_speech(latest["feedback"])
+            st.session_state.feedback_audio = audio_response.getvalue() if audio_response is not None else None
+            st.session_state.feedback_audio_turn = latest["turn_id"]
+        if st.session_state.get("feedback_audio") is not None:
+            st.audio(st.session_state.feedback_audio, format="audio/mp3")
 
 st.divider()
 st.subheader(f"Các lượt đã trả lời trong phiên ({len(st.session_state.interview_history)})")

@@ -31,6 +31,15 @@ RUBRIC_LABELS_VI = {
     "star_method": "Phương pháp STAR (câu hỏi hành vi)",
 }
 
+MAX_QUESTIONS = 5
+
+
+def calculate_final_score(original_score: float, fullscreen_exit_count: int) -> float:
+    """Quy tắc mô phỏng DVS: giữ điểm chuyên môn riêng, điều chỉnh điểm kỷ luật theo số lần thoát."""
+    exits = max(0, int(fullscreen_exit_count))
+    deduction = 0.0 if exits <= 1 else {2: 0.3, 3: 0.5, 4: 0.7}.get(exits, 1.0)
+    return round(float(original_score) * (1.0 - deduction), 2)
+
 
 def recognize_speech(audio_file: Any) -> str:
     """Nhận dạng giọng nói tiếng Việt qua Google Speech Recognition; lỗi trả chuỗi rỗng, không xóa câu trả lời."""
@@ -41,7 +50,7 @@ def recognize_speech(audio_file: Any) -> str:
         audio_bytes = audio_file.getvalue()
         with sr.AudioFile(io.BytesIO(audio_bytes)) as source:
             audio = recognizer.record(source)
-        return recognizer.recognize_google(audio, language="vi-VN")  # type: ignore[attr-defined]
+        return str(getattr(recognizer, "recognize_google")(audio, language="vi-VN"))
     except Exception:
         return ""
 
@@ -356,8 +365,12 @@ def start_interview(
     *,
     use_cv_jd_context: bool = False,
     snapshot: dict[str, Any] | None = None,
+    require_fullscreen: bool = False,
 ) -> None:
     """Bắt đầu phiên phỏng vấn mới trong session với vị trí, độ khó và bối cảnh tùy chọn."""
+    if require_fullscreen and not st.session_state.get("is_fullscreen", False):
+        st.session_state.warning_message = "Hãy bật toàn màn hình trước khi bắt đầu chế độ mô phỏng."
+        return
     ctx = build_cv_jd_context(snapshot) if use_cv_jd_context else {}
     question = generate_first_question(job_position, difficulty, cv_jd_context=ctx)
     st.session_state.current_question = question
@@ -366,6 +379,14 @@ def start_interview(
     st.session_state.interview_ended = False
     st.session_state.interview_pending = False
     st.session_state.interview_context = ctx
+    st.session_state.user_answer = ""
+    st.session_state.interview_fullscreen_required = require_fullscreen
+    st.session_state.fullscreen_exit_count = 0
+    st.session_state.completed_fullscreen_exit_count = 0
+    st.session_state.fullscreen_monitor_version = st.session_state.get("fullscreen_monitor_version", 0) + 1
+    st.session_state.is_monitoring = require_fullscreen
+    st.session_state.feedback_audio = None
+    st.session_state.feedback_audio_turn = None
 
 
 def end_interview() -> None:
@@ -375,11 +396,21 @@ def end_interview() -> None:
     st.session_state.user_answer = ""
     st.session_state.warning_message = ""
     st.session_state.interview_pending = False
+    st.session_state.completed_fullscreen_exit_count = st.session_state.get("fullscreen_exit_count", 0)
+    st.session_state.is_monitoring = False
 
 
 def submit_interview_answer(job_position: str, difficulty: str) -> None:
     """Ghi nhận câu trả lời dạng chữ, chấm theo rubric và chuyển câu hỏi kế tiếp (FR-39)."""
     if st.session_state.get("interview_pending"):
+        return
+    if st.session_state.get("interview_ended"):
+        return
+    if len(st.session_state.get("interview_history", [])) >= MAX_QUESTIONS:
+        end_interview()
+        return
+    if st.session_state.get("interview_fullscreen_required") and not st.session_state.get("is_fullscreen"):
+        st.session_state.warning_message = "Quay lại toàn màn hình để tiếp tục buổi mô phỏng."
         return
     user_answer = st.session_state.get("user_answer", "")
     current_question = st.session_state.get("current_question", "")
@@ -412,7 +443,10 @@ def submit_interview_answer(job_position: str, difficulty: str) -> None:
         })
         st.session_state.interview_history = history
         st.session_state.user_answer = ""
-        st.session_state.current_question = evaluation["next_question"]
+        if len(history) >= MAX_QUESTIONS:
+            end_interview()
+        else:
+            st.session_state.current_question = evaluation["next_question"]
     finally:
         st.session_state.interview_pending = False
 
