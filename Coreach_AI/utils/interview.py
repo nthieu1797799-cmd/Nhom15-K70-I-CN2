@@ -141,17 +141,25 @@ def generate_first_question(job_position, difficulty, skill_gap=""):
     return generate_ai_response(prompt)
 
 def start_interview(job_position, difficulty):
-    """Sinh câu hỏi đầu tiên và đặt lại trạng thái buổi phỏng vấn trong session."""
+    """Lưu lại lần phỏng vấn cũ (nếu có), sinh câu hỏi đầu tiên và đặt lại trạng thái buổi mới."""
+    prev_turns = st.session_state.get("interview_history", [])
+    if prev_turns:
+        st.session_state.setdefault("past_interviews", []).append({
+            "job_position": st.session_state.get("interview_job_position", "Ứng viên"),
+            "difficulty": st.session_state.get("interview_difficulty", ""),
+            "turns": list(prev_turns),
+        })
+
     gaps = extract_skill_gaps(st.session_state.get("match_result"))
     first_gap = gaps[0] if gaps else ""
     question = generate_first_question(job_position, difficulty, skill_gap=first_gap)
 
     st.session_state.current_question = question
     st.session_state.interview_job_position = job_position
+    st.session_state.interview_difficulty = difficulty
     st.session_state.interview_history = []
     st.session_state.warning_message = ""
     st.session_state.interview_ended = False
-    st.session_state.interview_session_count = st.session_state.get("interview_session_count", 0) + 1
 
 def end_interview():
     """Đánh dấu buổi phỏng vấn kết thúc và xóa câu hỏi/câu trả lời đang nhập; không ghi MySQL."""

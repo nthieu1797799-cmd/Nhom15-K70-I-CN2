@@ -244,3 +244,30 @@ def export_report_markdown(history, summary, job_position="Ứng viên"):
         lines.extend(f"- {tip}" for tip in summary["suggestions"])
     return "\n".join(lines)
 
+
+def summarize_all_interviews(past_interviews, current_history, current_position="Ứng viên"):
+    """Tính tổng số lần phỏng vấn và điểm trung bình từ các lượt phỏng vấn đã thực hiện trong phiên."""
+    records = []
+    for session in past_interviews or []:
+        if session.get("turns"):
+            sub = summarize_interview_star(session["turns"])
+            records.append({
+                "Vị trí": session.get("job_position", "Ứng viên"),
+                "Số câu": len(session["turns"]),
+                "Điểm STAR": sub["overall_score"],
+                "evaluated": sub["evaluated_turns"] > 0,
+            })
+    if current_history:
+        sub = summarize_interview_star(current_history)
+        records.append({
+            "Vị trí": current_position or "Ứng viên",
+            "Số câu": len(current_history),
+            "Điểm STAR": sub["overall_score"],
+            "evaluated": sub["evaluated_turns"] > 0,
+        })
+    scored = [row["Điểm STAR"] for row in records if row["evaluated"]]
+    avg_score = round(sum(scored) / len(scored), 1) if scored else None
+    display_rows = [{k: v for k, v in row.items() if k != "evaluated"} for row in records]
+    return len(records), avg_score, display_rows
+
+
