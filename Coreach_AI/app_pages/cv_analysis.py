@@ -90,12 +90,18 @@ if mandatory.get("issues"):
                 f"{STATUS_LABELS_VI.get(issue['status'], issue['status'])}"
             )
 
-tab_eval, tab_advice, tab_samples, tab_export = st.tabs([
+tab_eval, tab_advice, tab_samples, tab_export, tab_star = st.tabs([
     "Đánh giá chi tiết",
     "Tư vấn & Viết lại",
     "Mẫu tham khảo",
     "Xuất PDF & Phiên bản",
+    "Đánh giá STAR",
 ])
+
+with tab_star:
+    from components.star_review import render_star_review
+
+    render_star_review(result, snapshot)
 
 with tab_eval:
     st.subheader("Điểm thành phần theo nhóm (50 / 35 / 15)")

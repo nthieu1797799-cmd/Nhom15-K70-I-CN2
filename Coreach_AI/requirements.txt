@@ -15,6 +15,8 @@ SpeechRecognition
 gTTS
 # Bộ công cụ gọi OpenAI API cho phỏng vấn thử.
 openai
+# Schema đánh giá STAR của dduwc.
+pydantic>=2,<3
 # Đọc .env theo bộ đọc OCR của Huy.
 python-dotenv
 # Giữ các dependency khai báo trên nhánh Huy.
