@@ -304,7 +304,7 @@ with tab_samples:
 
     if retrieval_status in {"unavailable", "error"}:
         st.info(
-            "Chưa truy xuất được mẫu tham khảo (chỉ mục mẫu hoặc MySQL chưa khả dụng). "
+            "Chưa truy xuất được mẫu tham khảo (chỉ mục mẫu cục bộ chưa khả dụng). "
             "Kết quả chấm trực tiếp CV–JD vẫn giữ nguyên giá trị."
         )
     elif retrieval_status == "empty" or (not samples.get("jd_samples") and not samples.get("cv_samples")):

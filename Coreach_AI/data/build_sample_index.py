@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+import csv
 from hashlib import sha256
 import json
 import math
@@ -15,7 +16,6 @@ APP_ROOT = Path(__file__).resolve().parents[1]
 if str(APP_ROOT) not in sys.path:
     sys.path.insert(0, str(APP_ROOT))
 
-from data.import_samples import SOURCES, convert_row, source_rows
 from utils.contracts import utc_now_iso
 from utils.extraction import (
     extract_roles,
@@ -29,6 +29,72 @@ from utils.parser import clean_text
 from utils.policy import EMBEDDING_MODEL_NAME, INDEX_VERSION, SCHEMA_VERSION
 
 DEFAULT_INDEX_DIR = APP_ROOT / "data" / "index" / f"v{INDEX_VERSION}"
+SOURCES = {"cv": "opensporks/resumes", "jd": "tinixai/vietnamese-job-descriptions"}
+
+
+def _clean_field(value: Any) -> str:
+    """Đổi giá trị thiếu thành chuỗi rỗng, bỏ khoảng trắng đầu/cuối."""
+    return "" if value is None else str(value).strip()
+
+
+def convert_row(kind: str, row: dict[str, Any]):
+    """Ánh xạ dòng nguồn raw sang tuple chuẩn; bỏ dòng thiếu mã hoặc nội dung."""
+    record_id = _clean_field(row.get("ID" if kind == "cv" else "id"))
+    if not record_id:
+        return None
+    if len(record_id) > 100:
+        raise ValueError("Mã nguồn dài quá 100 ký tự; dừng để tránh trùng mã do cắt chữ.")
+    if kind == "cv":
+        content = _clean_field(row.get("Resume_str"))
+        if not content:
+            return None
+        category = _clean_field(row.get("Category"))[:255]
+        return ("CV mẫu", "", category, content, classify_industry(category)[0], SOURCES[kind], record_id)
+    if not any(_clean_field(row.get(k)) for k in ("job_description", "requirements")):
+        return None
+    sections = [
+        ("Mô tả công việc", "job_description"), ("Yêu cầu", "requirements"),
+        ("Quyền lợi", "benefits"), ("Địa điểm", "location"),
+        ("Mức lương", "salary"), ("Hình thức", "job_type"),
+        ("Kinh nghiệm", "experience_level"), ("Học vấn", "education_level"),
+        ("Cấp bậc", "job_position"),
+    ]
+    content = "\n\n".join(
+        f"{label}:\n{_clean_field(row.get(key))}"
+        for label, key in sections
+        if _clean_field(row.get(key))
+    )
+    raw_ind = _clean_field(row.get("job_industry"))[:255]
+    return (
+        _clean_field(row.get("company_name"))[:255],
+        _clean_field(row.get("job_title"))[:255],
+        raw_ind,
+        "",
+        content,
+        classify_industry(raw_ind)[0],
+        SOURCES[kind],
+        record_id,
+    )
+
+
+def source_rows(kind: str, path: Path):
+    """Đọc từng dòng CSV hoặc từng khối Parquet, không nạp toàn bộ JD vào RAM."""
+    if kind == "cv":
+        csv.field_size_limit(2**30)
+        with path.open(encoding="utf-8-sig", newline="") as file:
+            reader = csv.DictReader(file)
+            if not {"ID", "Resume_str", "Category"}.issubset(reader.fieldnames or []):
+                raise ValueError("CSV thiếu cột ID, Resume_str hoặc Category.")
+            yield from reader
+    else:
+        import pyarrow.parquet as pq
+
+        with pq.ParquetFile(path) as file:
+            required = {"id", "job_title", "company_name", "job_description", "requirements"}
+            if not required.issubset(file.schema_arrow.names):
+                raise ValueError("Parquet thiếu các cột JD bắt buộc.")
+            for batch in file.iter_batches(batch_size=512):
+                yield from batch.to_pylist()
 
 TOKEN_PATTERN = re.compile(r"c\+\+|c#|\.net|[a-z0-9_à-ỹ]+(?:[./-][a-z0-9_à-ỹ]+)*", re.IGNORECASE)
 STOPWORDS = {
@@ -110,42 +176,6 @@ def _prepare_raw_records(
             if limit_jd and jd_count >= limit_jd:
                 break
 
-    return records
-
-
-def _prepare_mysql_records(connection: Any, *, limit_cv: int = 0, limit_jd: int = 0) -> list[dict[str, Any]]:
-    """Đọc các mẫu từ MySQL nếu đội ngũ chạy chỉ mục trên dữ liệu DB đã nhập."""
-    records: list[dict[str, Any]] = []
-    with connection.cursor(dictionary=True) as cur:
-        cv_sql = "SELECT source, source_record_id, job_title, category, industry_code, cv_text FROM sample_cvs ORDER BY id"
-        if limit_cv:
-            cv_sql += f" LIMIT {int(limit_cv)}"
-        cur.execute(cv_sql)
-        for row in cur.fetchall():
-            records.append({
-                "kind": "cv",
-                "title": row.get("job_title") or f"CV mẫu ({row.get('category') or 'Chung'})",
-                "raw_label": row.get("category") or "",
-                "industry_code": row.get("industry_code") or classify_industry(row.get("category"))[0],
-                "text": row.get("cv_text") or "",
-                "source": row.get("source") or SOURCES["cv"],
-                "source_record_id": str(row.get("source_record_id")),
-            })
-
-        jd_sql = "SELECT source, source_record_id, job_title, industry, industry_code, jd_text FROM sample_jds ORDER BY id"
-        if limit_jd:
-            jd_sql += f" LIMIT {int(limit_jd)}"
-        cur.execute(jd_sql)
-        for row in cur.fetchall():
-            records.append({
-                "kind": "jd",
-                "title": row.get("job_title") or "JD mẫu",
-                "raw_label": row.get("industry") or "",
-                "industry_code": row.get("industry_code") or classify_industry(row.get("industry"))[0],
-                "text": row.get("jd_text") or "",
-                "source": row.get("source") or SOURCES["jd"],
-                "source_record_id": str(row.get("source_record_id")),
-            })
     return records
 
 
@@ -341,30 +371,18 @@ def build_index_from_records(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", choices=("raw", "mysql"), default="raw")
     parser.add_argument("--limit-cv", type=int, default=250)
     parser.add_argument("--limit-jd", type=int, default=350)
     parser.add_argument("--with-embeddings", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_INDEX_DIR)
     args = parser.parse_args()
 
-    if args.source == "raw":
-        records = _prepare_raw_records(
-            cv_path=APP_ROOT / "data" / "raw" / "Resume.csv",
-            jd_path=APP_ROOT / "data" / "raw" / "tinix_jds.parquet",
-            limit_cv=args.limit_cv,
-            limit_jd=args.limit_jd,
-        )
-    else:
-        import mysql.connector
-        from data.db_cli import add_connection_args, connection_config
-
-        cfg = connection_config(argparse.Namespace(host=None, port=None, user=None, database=None, password=None))
-        conn = mysql.connector.connect(**cfg)
-        try:
-            records = _prepare_mysql_records(conn, limit_cv=args.limit_cv, limit_jd=args.limit_jd)
-        finally:
-            conn.close()
+    records = _prepare_raw_records(
+        cv_path=APP_ROOT / "data" / "raw" / "Resume.csv",
+        jd_path=APP_ROOT / "data" / "raw" / "tinix_jds.parquet",
+        limit_cv=args.limit_cv,
+        limit_jd=args.limit_jd,
+    )
 
     payload = build_index_from_records(
         records,

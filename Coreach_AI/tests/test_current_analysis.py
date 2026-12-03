@@ -40,10 +40,15 @@ class CurrentAnalysisTests(unittest.TestCase):
             "advisor_status": "unavailable",
             "advice": {"summary": "Tóm tắt theo quy tắc", "strengths": [], "gaps": [], "action_plan": [], "rewrite_examples": [], "limitations": [], "source": "rules"},
         }))
-        connect = self.enterContext(patch(
-            "mysql.connector.connect", side_effect=AssertionError("Chấm CV không được truy cập MySQL"),
-        ))
-        self.addCleanup(connect.assert_not_called)
+        try:
+            import mysql.connector  # noqa: F401
+        except ImportError:
+            pass
+        else:
+            connect = self.enterContext(patch(
+                "mysql.connector.connect", side_effect=AssertionError("Chấm CV không được truy cập MySQL"),
+            ))
+            self.addCleanup(connect.assert_not_called)
 
     def analyze(self, app):
         app.switch_page("app_pages/cv_screening.py").run()
