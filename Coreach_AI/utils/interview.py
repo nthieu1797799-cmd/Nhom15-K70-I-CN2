@@ -7,6 +7,7 @@ from gtts import gTTS
 
 from utils.star_evaluator import evaluate_star, extract_skill_gaps
 
+MAX_QUESTIONS = 5
 robot_ear = sr.Recognizer() #Tạo một đối tượng Recognizer để nhận dạng giọng nói
 def recognize_speech(audio_file):
     """Gửi âm thanh đã ghi tới dịch vụ nhận dạng Google để lấy chữ tiếng Việt; không nhận dạng được thì trả chuỗi rỗng."""
@@ -61,7 +62,7 @@ def grade_turn_star(question, answer, skill_gap):
     except Exception:
         return None
 
-def generate_interview_prompt(job_position, difficulty, current_question, user_answer, interview_history, skill_gap=""):
+def generate_interview_prompt(job_position, difficulty, current_question, user_answer, interview_history, skill_gap="", is_last=False):
     """Ghép vị trí, độ khó, câu hỏi, câu trả lời và lịch sử thành prompt; chỉ tạo chuỗi, chưa gọi AI."""
     history_text = ""
     for i, item in enumerate(interview_history):
@@ -72,7 +73,11 @@ def generate_interview_prompt(job_position, difficulty, current_question, user_a
         Đánh giá của AI: {item["feedback"]}
         """
 
-    gap_note = f"\n    Ưu tiên hỏi tình huống thực tế về kỹ năng: {skill_gap}." if skill_gap else ""
+    if is_last:
+        next_step = "3. Đây là câu cuối cùng, không đặt câu hỏi mới mà ghi chữ KẾT THÚC ở mục CAU_HOI_TIEP_THEO."
+    else:
+        gap_note = f" (ưu tiên tình huống thực tế về {skill_gap})" if skill_gap else ""
+        next_step = f"3. Đưa ra một câu hỏi phỏng vấn tiếp theo phù hợp với vị trí tuyển dụng{gap_note}."
 
     prompt = f"""
     Bạn là một nhà tuyển dụng đang thực hiện phỏng vấn cho vị trí {job_position}.
@@ -91,7 +96,7 @@ def generate_interview_prompt(job_position, difficulty, current_question, user_a
     Hãy thực hiện các nhiệm vụ sau:
     1. Đánh giá mức độ phù hợp của câu trả lời với câu hỏi.
     2. Chỉ ra điểm tốt và điểm cần cải thiện.
-    3. Đưa ra một câu hỏi phỏng vấn tiếp theo phù hợp với vị trí tuyển dụng.{gap_note}
+    {next_step}
 
     Hãy trả lời bằng tiếng Việt và tuân thủ chính xác định dạng sau:
 
@@ -164,6 +169,7 @@ def next_question(job_position, difficulty):
         st.session_state.warning_message = ""
         gaps = extract_skill_gaps(st.session_state.get("match_result"))
         turn_idx = len(st.session_state.interview_history)
+        is_last = (turn_idx + 1) >= MAX_QUESTIONS
         current_gap = gaps[turn_idx % len(gaps)] if gaps else job_position
         next_gap = gaps[(turn_idx + 1) % len(gaps)] if gaps else ""
 
@@ -174,6 +180,7 @@ def next_question(job_position, difficulty):
             user_answer,
             st.session_state.interview_history,
             skill_gap=next_gap,
+            is_last=is_last,
         )
 
         response = generate_ai_response(prompt)
@@ -189,7 +196,11 @@ def next_question(job_position, difficulty):
         })
 
         st.session_state.user_answer = ""
-        st.session_state.current_question = next_question_text
+        if is_last:
+            st.session_state.interview_ended = True
+            st.session_state.current_question = ""
+        else:
+            st.session_state.current_question = next_question_text
     else:
         st.session_state.warning_message = "Bạn hãy trả lời câu hỏi trước nhé!"
 

@@ -1,7 +1,7 @@
 """Giao diện phỏng vấn thử; xử lý API, âm thanh và chấm điểm STAR nằm ở utils/interview.py."""
 import streamlit as st
 from utils.interview import (
-    start_interview, end_interview, next_question,
+    MAX_QUESTIONS, start_interview, end_interview, next_question,
     recognize_speech, generate_speech,
 )
 
@@ -35,9 +35,20 @@ with col2:
         ["Beginner", "Intermediate", "Advanced"]
     )
 
+if job_position == "Other":
+    custom_pos = st.text_input(
+        "Nhập vị trí ứng tuyển",
+        value=st.session_state.get("job_position", ""),
+        placeholder="VD: Backend Developer Intern",
+    )
+    if custom_pos.strip():
+        job_position = custom_pos.strip()
+
 st.divider()
 
 st.subheader("Interview Room")
+done_count = min(len(st.session_state.interview_history), MAX_QUESTIONS)
+st.progress(done_count / MAX_QUESTIONS, text=f"Tiến độ: {done_count}/{MAX_QUESTIONS} câu hỏi")
 
 with st.container(border=True):
     st.markdown("### 🤖 AI Interviewer")
@@ -50,6 +61,8 @@ with st.container(border=True):
 
     if st.session_state.current_question:
         st.info(st.session_state.current_question)
+    elif st.session_state.interview_ended:
+        st.success("Đã hoàn thành phiên phỏng vấn! Mở trang Interview Report để xem tổng kết điểm STAR.")
     else:
         st.info("Hello! Welcome to your mock interview. Are you ready?")
 
