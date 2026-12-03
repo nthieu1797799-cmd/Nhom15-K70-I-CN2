@@ -1,8 +1,10 @@
 """Trang báo cáo kết quả phỏng vấn theo khung STAR và gợi ý cải thiện."""
 import streamlit as st
 
-from utils.interview import retry_ungraded_turns
-from utils.star_evaluator import MAX_SCORES, build_star_rows, summarize_interview_star
+from utils.interview import grade_turn_star, retry_ungraded_turns
+from utils.star_evaluator import (
+    MAX_SCORES, build_star_rows, export_report_markdown, summarize_interview_star,
+)
 
 history = st.session_state.get("interview_history", [])
 summary = summarize_interview_star(history)
@@ -69,3 +71,35 @@ if summary["suggestions"]:
         st.markdown(f"- {line}")
 else:
     st.info("Your personalized improvement plan will appear here.")
+
+if summary["evaluated_turns"] > 0:
+    job_pos = st.session_state.get("interview_job_position", "Ứng viên")
+    st.download_button(
+        "Tải báo cáo phỏng vấn (.md)",
+        data=export_report_markdown(history, summary, job_pos),
+        file_name="bao_cao_phong_van.md",
+        mime="text/markdown",
+    )
+
+st.divider()
+
+with st.expander("Chấm nhanh một câu trả lời theo STAR", expanded=(not history)):
+    q_skill = st.text_input("Kỹ năng cần kiểm tra", value=st.session_state.get("job_position", "Python"), key="q_skill")
+    q_text = st.text_input("Câu hỏi phỏng vấn", placeholder="VD: Kể về một lần bạn xử lý lỗi hiệu năng...", key="q_text")
+    q_ans = st.text_area("Câu trả lời của bạn", height=120, key="q_ans")
+    if st.button("Chấm điểm STAR", key="run_quick_star"):
+        if not q_text.strip() or not q_ans.strip():
+            st.warning("Hãy nhập đủ câu hỏi và câu trả lời.")
+        else:
+            star_res = grade_turn_star(q_text, q_ans, q_skill)
+            if star_res is None:
+                st.error("Không gọi được API chấm điểm. Hãy kiểm tra khóa OPENAI_API_KEY.")
+            else:
+                st.session_state.setdefault("interview_history", []).append({
+                    "question": q_text.strip(),
+                    "answer": q_ans.strip(),
+                    "feedback": star_res["feedback"],
+                    "skill_gap": q_skill.strip(),
+                    "star": star_res,
+                })
+                st.rerun()

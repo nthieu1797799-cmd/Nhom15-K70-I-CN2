@@ -216,3 +216,31 @@ def summarize_interview_star(history):
         "averages": averages,
         "suggestions": plan,
     }
+
+
+def export_report_markdown(history, summary, job_position="Ứng viên"):
+    """Tạo nội dung báo cáo phỏng vấn định dạng Markdown để người dùng tải về máy."""
+    lines = [
+        f"# Báo cáo phỏng vấn - {job_position}",
+        "",
+        f"- **Điểm tổng kết:** {summary['overall_score']:g}/100",
+        f"- **Điểm giao tiếp & trình bày:** {summary['communication_score']:g}/100",
+        f"- **Điểm phương pháp STAR:** {summary['star_score']:g}/100",
+        "",
+        "## Chi tiết từng câu trả lời",
+    ]
+    for idx, item in enumerate(history or [], start=1):
+        star = item.get("star")
+        score_str = f"{star['total_score']:g}/100" if star else "Chưa chấm"
+        lines.extend([
+            f"### Câu {idx} ({score_str})",
+            f"- **Câu hỏi:** {item['question']}",
+            f"- **Câu trả lời:** {item['answer']}",
+            f"- **Nhận xét:** {item['feedback']}",
+            "",
+        ])
+    if summary.get("suggestions"):
+        lines.append("## Kế hoạch cải thiện")
+        lines.extend(f"- {tip}" for tip in summary["suggestions"])
+    return "\n".join(lines)
+
