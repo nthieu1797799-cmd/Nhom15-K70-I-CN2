@@ -30,6 +30,7 @@ Chạy tại thư mục gốc repository:
 | `Coreach_AI/data/build_sample_index.py` | Dựng chỉ mục cục bộ từ dataset gốc (`data/raw/`) | Cập nhật kho mẫu tham khảo |
 | `Coreach_AI/utils/industries.py`, `data/industries.json` | Quy tắc/mã ngành chung của CV và JD | Bổ sung cách viết tên ngành |
 | `Coreach_AI/utils/interview.py` | Prompt, gọi API, âm thanh, điều phối phiên phỏng vấn | Phát triển phỏng vấn |
+| `Coreach_AI/utils/star_evaluator.py` | Chấm điểm câu trả lời phỏng vấn theo STAR (20-20-35-25) và xuất báo cáo Markdown | Sửa thang điểm hoặc nhận xét STAR phỏng vấn |
 | `Coreach_AI/data/` | Chỉ mục cục bộ, từ điển ngành/kỹ năng và dữ liệu đánh giá | Đổi dữ liệu tham khảo |
 | `Coreach_AI/assets/` | CSS và logo | Đổi giao diện chung |
 | `Coreach_AI/tests/` | Kiểm thử tự động | Kiểm tra sau khi sửa chức năng |
@@ -126,7 +127,7 @@ Kết quả được xuất vào `Coreach_AI/data/reports/` (được bỏ qua t
 
 Các test dùng model/OCR/API giả lập, không xác minh kết nối dịch vụ thật.
 OCR có giới hạn số trang ảnh theo bộ đọc của Huy; cần kiểm tra nội dung xem trước.
-Báo cáo phỏng vấn tổng hợp câu trả lời và điểm rubric trong phiên hiện tại.
+Báo cáo phỏng vấn (`interview_report.py`) tổng hợp câu trả lời theo rubric 0–4, hỗ trợ chấm chi tiết theo khung STAR (20–20–35–25) và xuất báo cáo Markdown từ phiên hiện tại.
 
 ## Quy ước phát triển tiếp
 

@@ -1,4 +1,4 @@
-"""Điều phối phỏng vấn thử P1 theo rubric 0-4, hỗ trợ fallback quy tắc và tách STAR (mục 26 BA)."""
+"""Điều phối phỏng vấn thử P1 theo rubric 0-4, hỗ trợ fallback quy tắc, tách STAR và chấm STAR 20-20-35-25."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ import speech_recognition as sr
 import streamlit as st
 
 from utils.privacy import redact_pii
+from utils.star_evaluator import evaluate_star, extract_skill_gaps
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
@@ -106,6 +107,25 @@ def _interview_model() -> str:
     return os.getenv("OPENAI_INTERVIEW_MODEL") or os.getenv("OPENAI_MODEL", "gpt-5.6")
 
 
+def generate_ai_response(prompt: str) -> str:
+    """Gửi prompt tới OpenAI Responses API và trả văn bản phản hồi (tương thích helper cũ)."""
+    client = get_openai_client()
+    response = client.responses.create(
+        model=_interview_model(),
+        input=prompt,
+        max_output_tokens=300,
+    )
+    return response.output_text
+
+
+def grade_turn_star(question: str, answer: str, skill_gap: str = "") -> dict[str, Any] | None:
+    """Chấm điểm câu trả lời theo khung STAR (20-20-35-25); lỗi kết nối hoặc thiếu khóa trả None."""
+    try:
+        return evaluate_star(question, answer, skill_gap=skill_gap, client=get_openai_client())
+    except Exception:
+        return None
+
+
 def classify_question_type(question: str) -> str:
     """Phân biệt câu hỏi hành vi (áp dụng STAR) với câu hỏi kỹ thuật (không trừ điểm STAR)."""
     return "behavioral" if BEHAVIORAL_CUES.search(question or "") else "technical"
@@ -119,7 +139,7 @@ def build_cv_jd_context(snapshot: dict[str, Any] | None) -> dict[str, Any]:
     gaps = [
         c.get("requirement", "")
         for c in result.get("criteria", [])
-        if c.get("status") in {"not_met", "not_found", "partial"}
+        if c.get("status") in {"not_met", "not_found", "partial", "missing"}
     ][:5]
     return {
         "job_position": snapshot.get("job_position", ""),
@@ -256,10 +276,13 @@ def generate_first_question(
     difficulty: str,
     *,
     cv_jd_context: dict[str, Any] | None = None,
+    skill_gap: str = "",
     client: Any = None,
 ) -> str:
     """Sinh câu hỏi phỏng vấn đầu tiên bằng tiếng Việt; lỗi API trả câu hỏi dự phòng theo vị trí."""
-    gaps = (cv_jd_context or {}).get("cv_gaps") or []
+    gaps = list((cv_jd_context or {}).get("cv_gaps") or [])
+    if skill_gap and skill_gap not in gaps:
+        gaps.insert(0, skill_gap)
     fallback = _default_questions(job_position, difficulty, gaps)[0]
 
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
@@ -385,7 +408,6 @@ def summarize_interview_report(history: list[dict[str, Any]]) -> dict[str, Any]:
 
     averages = {k: _avg_100(v) for k, v in criterion_totals.items()}
 
-    # Tạo kế hoạch luyện tập dựa trên tiêu chí có điểm thấp nhất thật sự.
     practice_plan: list[str] = []
     for key, avg_val in sorted(
         ((k, v) for k, v in averages.items() if v is not None),
@@ -420,13 +442,26 @@ def start_interview(
     snapshot: dict[str, Any] | None = None,
     require_fullscreen: bool = False,
 ) -> None:
-    """Bắt đầu phiên phỏng vấn mới trong session với vị trí, độ khó và bối cảnh tùy chọn."""
+    """Lưu lại lần phỏng vấn cũ trong phiên (nếu có), sinh câu hỏi đầu tiên và đặt lại trạng thái buổi mới."""
     if require_fullscreen and not st.session_state.get("is_fullscreen", False):
         st.session_state.warning_message = "Hãy bật toàn màn hình trước khi bắt đầu chế độ mô phỏng."
         return
+
+    prev_turns = st.session_state.get("interview_history", [])
+    if prev_turns:
+        st.session_state.setdefault("past_interviews", []).append({
+            "job_position": st.session_state.get("interview_job_position", "Ứng viên"),
+            "difficulty": st.session_state.get("interview_difficulty", ""),
+            "turns": list(prev_turns),
+        })
+
     ctx = build_cv_jd_context(snapshot) if use_cv_jd_context else {}
-    question = generate_first_question(job_position, difficulty, cv_jd_context=ctx)
+    gaps = list(ctx.get("cv_gaps") or []) or extract_skill_gaps(st.session_state.get("match_result"))
+    first_gap = gaps[0] if gaps else ""
+    question = generate_first_question(job_position, difficulty, cv_jd_context=ctx, skill_gap=first_gap)
     st.session_state.current_question = question
+    st.session_state.interview_job_position = job_position
+    st.session_state.interview_difficulty = difficulty
     st.session_state.interview_history = []
     st.session_state.warning_message = ""
     st.session_state.interview_ended = False
@@ -456,7 +491,7 @@ def end_interview() -> None:
 
 
 def submit_interview_answer(job_position: str, difficulty: str) -> None:
-    """Ghi nhận câu trả lời dạng chữ, chấm theo rubric và chuyển câu hỏi kế tiếp (FR-39)."""
+    """Ghi nhận câu trả lời, chấm theo rubric 0-4 (+ chấm STAR với câu hành vi khi có AI) và chuyển câu tiếp theo."""
     if st.session_state.get("interview_pending"):
         return
     if st.session_state.get("interview_ended"):
@@ -478,6 +513,9 @@ def submit_interview_answer(job_position: str, difficulty: str) -> None:
     try:
         ctx = st.session_state.get("interview_context") or {}
         history = st.session_state.get("interview_history", [])
+        gaps = list(ctx.get("cv_gaps") or []) or extract_skill_gaps(st.session_state.get("match_result"))
+        current_gap = gaps[len(history) % len(gaps)] if gaps else job_position
+
         evaluation = evaluate_interview_turn(
             job_position=job_position,
             difficulty=difficulty,
@@ -485,6 +523,11 @@ def submit_interview_answer(job_position: str, difficulty: str) -> None:
             user_answer=user_answer,
             interview_history=history,
             cv_jd_context=ctx,
+        )
+        star_result = (
+            grade_turn_star(current_question, user_answer, current_gap)
+            if evaluation["question_type"] == "behavioral" and evaluation.get("source") == "llm"
+            else None
         )
         history.append({
             "turn_id": str(uuid4())[:8],
@@ -495,6 +538,8 @@ def submit_interview_answer(job_position: str, difficulty: str) -> None:
             "rubric": evaluation["rubric"],
             "feedback": evaluation["feedback"],
             "source": evaluation["source"],
+            "skill_gap": current_gap,
+            "star": star_result,
         })
         st.session_state.interview_history = history
         st.session_state.user_answer = ""
@@ -508,5 +553,19 @@ def submit_interview_answer(job_position: str, difficulty: str) -> None:
 
 
 def next_question(job_position: str, difficulty: str) -> None:
-    """Alias tương thích cho nút gửi câu trả lời trong giao diện."""
+    """Alias tương thích cho nút gửi câu trả lời trong giao diện và kiểm thử."""
     submit_interview_answer(job_position, difficulty)
+
+
+def retry_ungraded_turns() -> int:
+    """Chấm lại điểm STAR (20-20-35-25) cho các lượt trong phiên chưa có kết quả STAR."""
+    job_pos = st.session_state.get("interview_job_position", "Ứng viên")
+    updated = 0
+    for item in st.session_state.get("interview_history", []):
+        if item.get("star") is None:
+            item["star"] = grade_turn_star(
+                item["question"], item["answer"], item.get("skill_gap", job_pos)
+            )
+            if item["star"] is not None:
+                updated += 1
+    return updated

@@ -11,9 +11,9 @@ python-docx>=1.2,<2
 SpeechRecognition
 # Chuyển văn bản thành âm thanh.
 gTTS
-# Bộ công cụ gọi OpenAI API cho phỏng vấn thử.
+# Bộ công cụ gọi OpenAI API cho phỏng vấn thử và chấm điểm STAR.
 openai
-# Schema đánh giá STAR của dduwc.
+# Kiểm tra schema dữ liệu nghiêm ngặt cho đánh giá STAR (dduwc & viettit).
 pydantic>=2,<3
 # Đọc .env theo bộ đọc OCR của Huy.
 python-dotenv

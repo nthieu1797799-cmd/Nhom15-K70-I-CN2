@@ -1,4 +1,4 @@
-"""Giao diện phỏng vấn thử (P1): hỗ trợ nhập chữ/âm thanh, bối cảnh CV/JD tùy chọn và rubric 0-4 (SC-06)."""
+"""Giao diện phỏng vấn thử (P1): nhập chữ/âm thanh, bối cảnh CV/JD, theo dõi toàn màn hình DVS và rubric 0-4 (SC-06)."""
 
 from hashlib import sha256
 
@@ -27,8 +27,8 @@ st.session_state.setdefault("fullscreen_monitor_version", 0)
 st.session_state.setdefault("is_monitoring", False)
 st.session_state.setdefault("last_audio_hash", None)
 
-st.title(":material/mic: Phỏng vấn thử ")
-st.write("Luyện trả lời phỏng vấn theo vị trí và độ khó; câu trả lời được đánh giá theo rubric 0–4 trong phiên hiện tại.")
+st.title(":material/mic: Phỏng vấn thử")
+st.write("Luyện trả lời phỏng vấn theo vị trí và độ khó; câu trả lời được đánh giá theo rubric 0–4 và STAR trong phiên hiện tại.")
 
 snapshot = st.session_state.get("analysis_snapshot")
 st.info(
@@ -49,6 +49,16 @@ with col1:
 
 with col2:
     difficulty = st.selectbox("Độ khó", ["Cơ bản", "Trung bình", "Nâng cao"], key="interview_difficulty")
+
+if job_position in {"Khác", "Other"}:
+    custom_pos = st.text_input(
+        "Nhập vị trí ứng tuyển",
+        value=st.session_state.get("job_position", ""),
+        placeholder="VD: Backend Developer Intern",
+        key="custom_interview_position",
+    )
+    if custom_pos.strip():
+        job_position = custom_pos.strip()
 
 use_cv_jd_context = st.checkbox(
     "Gắn ngữ cảnh JD & khoảng trống CV từ lần phân tích hiện tại (tùy chọn)",
@@ -112,7 +122,7 @@ with st.container(border=True):
     if st.session_state.current_question:
         st.info(st.session_state.current_question, title="Câu hỏi hiện tại")
     elif st.session_state.interview_ended:
-        st.success("Buổi phỏng vấn đã kết thúc. Bạn có thể xem tổng hợp tại Báo cáo phỏng vấn.")
+        st.success("Buổi phỏng vấn đã kết thúc. Bạn có thể xem tổng hợp điểm rubric & STAR tại Báo cáo phỏng vấn.")
         st.page_link("app_pages/interview_report.py", label="Xem Báo cáo phỏng vấn →")
     else:
         st.info("Chọn vị trí, độ khó và bấm 'Bắt đầu phỏng vấn' để nhận câu hỏi đầu tiên.")
@@ -163,40 +173,52 @@ with st.container(border=True):
         latest = st.session_state.interview_history[-1]
         st.markdown("### Đánh giá lượt gần nhất")
         st.caption(
-            f"Mã lượt: `{latest['turn_id']}` · Loại câu hỏi: "
-            f"{'Hành vi (có STAR)' if latest['question_type'] == 'behavioral' else 'Chuyên môn (không trừ STAR)'} · "
-            f"Nguồn: {latest['source']}"
+            f"Mã lượt: `{latest.get('turn_id', '—')}` · Loại câu hỏi: "
+            f"{'Hành vi (có STAR)' if latest.get('question_type') == 'behavioral' else 'Chuyên môn (không trừ STAR)'} · "
+            f"Nguồn: {latest.get('source', 'rules')}"
         )
-        rub = latest["rubric"]
+        rub = latest.get("rubric") or {}
         r1c1, r1c2 = st.columns(2)
         r1c1.metric(
             "Chuyên môn",
             f"{rub['technical_accuracy']}/4" if rub.get("technical_accuracy") is not None else "Chưa đánh giá (offline)",
             border=True,
         )
-        r1c2.metric("Rõ ràng", f"{rub['clarity']}/4", border=True)
+        r1c2.metric("Rõ ràng", f"{rub.get('clarity', 0)}/4", border=True)
         r2c1, r2c2 = st.columns(2)
-        r2c1.metric("Ví dụ", f"{rub['example_quality']}/4", border=True)
-        r2c2.metric("STAR", f"{rub['star_method']}/4" if rub["star_method"] is not None else "N/A", border=True)
-        st.write(latest["feedback"])
+        r2c1.metric("Ví dụ", f"{rub.get('example_quality', 0)}/4", border=True)
+        r2c2.metric("STAR", f"{rub['star_method']}/4" if rub.get("star_method") is not None else "N/A", border=True)
+        if latest.get("star"):
+            st.caption(f"Điểm STAR chi tiết (20–20–35–25): {latest['star']['total_score']:g}/100")
+        st.write(latest.get("feedback", ""))
 
-        if st.session_state.get("feedback_audio_turn") != latest["turn_id"]:
-            audio_response = generate_speech(latest["feedback"])
+        if st.session_state.get("feedback_audio_turn") != latest.get("turn_id"):
+            audio_response = generate_speech(latest.get("feedback", ""))
             st.session_state.feedback_audio = audio_response.getvalue() if audio_response is not None else None
-            st.session_state.feedback_audio_turn = latest["turn_id"]
+            st.session_state.feedback_audio_turn = latest.get("turn_id")
         if st.session_state.get("feedback_audio") is not None:
             st.audio(st.session_state.feedback_audio, format="audio/mp3")
+
+if st.session_state.interview_history:
+    st.page_link("app_pages/interview_report.py", label="Xem Báo cáo phỏng vấn →")
 
 st.divider()
 st.subheader(f"Các lượt đã trả lời trong phiên ({len(st.session_state.interview_history)})")
 
 for i, item in enumerate(st.session_state.interview_history, start=1):
-    with st.expander(f"Lượt {i} (`{item['turn_id']}`) — {item['question'][:70]}"):
+    star = item.get("star")
+    star_badge = f" · STAR {star['total_score']:g}/100" if star else ""
+    with st.expander(f"Lượt {i} (`{item.get('turn_id', '—')}`{star_badge}) — {item['question'][:70]}"):
         st.write(f"**Câu hỏi:** {item['question']}")
         st.write(f"**Câu trả lời của bạn:** {item['answer']}")
         st.write(f"**Phản hồi:** {item['feedback']}")
-        rub = item["rubric"]
-        parts = [f"{RUBRIC_LABELS_VI[k]}: {rub[k]}/4" for k in ("technical_accuracy", "clarity", "example_quality") if rub.get(k) is not None]
+        rub = item.get("rubric") or {}
+        parts = [
+            f"{RUBRIC_LABELS_VI[k]}: {rub[k]}/4"
+            for k in ("technical_accuracy", "clarity", "example_quality")
+            if rub.get(k) is not None
+        ]
         if rub.get("star_method") is not None:
             parts.append(f"STAR: {rub['star_method']}/4")
-        st.caption(" · ".join(parts))
+        if parts:
+            st.caption(" · ".join(parts))
