@@ -2,13 +2,14 @@
 
 from pathlib import Path
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from utils.interview import POSITION_VALIDATION_MODEL, validate_custom_job_position
 from utils.matching import evaluate_cv_jd
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
@@ -125,6 +126,86 @@ class UiEndToEndTests(unittest.TestCase):
         self.assertEqual(app.metric[0].value, "1")
         self.assertEqual(app.metric[1].value, "83.3/100")
         self.assertEqual(app.metric[3].value, "N/A")
+
+    def test_validate_custom_job_position_uses_gpt6_luna_and_rejects_invalid_strings(self):
+        fake_client = MagicMock()
+        # Chuỗi rác bị chặn ngay ở bước lọc cục bộ, không gọi API.
+        for bad in ("", "   ", "a", "123456", "@@@###", "aaaaaa"):
+            with self.subTest(bad=bad):
+                res = validate_custom_job_position(bad, client=fake_client)
+                self.assertFalse(res["is_valid"])
+                self.assertEqual(res["source"], "rules")
+        fake_client.responses.create.assert_not_called()
+
+        # Chuỗi có chữ nhưng không phải công việc -> gọi model gpt-6-luna và báo lỗi.
+        fake_client.responses.create.return_value = SimpleNamespace(
+            output_text='{"is_valid": false, "reason": "Đây không phải tên công việc hợp lệ."}'
+        )
+        res_invalid = validate_custom_job_position("con mèo biết bay", client=fake_client)
+        self.assertFalse(res_invalid["is_valid"])
+        self.assertEqual(res_invalid["source"], "llm")
+        self.assertEqual(fake_client.responses.create.call_args.kwargs["model"], POSITION_VALIDATION_MODEL)
+        self.assertEqual(POSITION_VALIDATION_MODEL, "gpt-6-luna")
+
+        # Chuỗi công việc hợp lệ (kể cả bọc markdown json) -> chấp nhận.
+        fake_client.responses.create.return_value = SimpleNamespace(
+            output_text='```json\n{"is_valid": true, "reason": "Vị trí thực tập kỹ thuật hợp lệ."}\n```'
+        )
+        res_valid = validate_custom_job_position("Backend Developer Intern", client=fake_client)
+        self.assertTrue(res_valid["is_valid"])
+        self.assertEqual(res_valid["source"], "llm")
+
+        # Lỗi API -> trả is_valid=False và báo lỗi rõ ràng.
+        fake_client.responses.create.side_effect = RuntimeError("network error")
+        res_err = validate_custom_job_position("Data Engineer", client=fake_client)
+        self.assertFalse(res_err["is_valid"])
+        self.assertEqual(res_err["source"], "error")
+
+    def test_mock_interview_other_position_validates_immediately_and_blocks_invalid_input(self):
+        app = AppTest.from_file(APP, default_timeout=30).run()
+        app.switch_page("app_pages/mock_interview.py").run()
+        self.assertFalse(app.exception)
+
+        fake_client = MagicMock()
+        with patch("utils.interview.get_openai_client", return_value=fake_client), \
+                patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}), \
+                patch("utils.interview.generate_first_question", return_value="Câu hỏi đầu tiên?"):
+            app.selectbox(key="interview_position").select("Khác").run()
+            self.assertFalse(app.exception)
+            self.assertTrue(app.button(key="start_interview_btn").disabled)
+
+            # 1) Ký tự rác -> báo lỗi ngay, nút bắt đầu bị khóa, chưa cần gọi API.
+            app.text_input(key="custom_interview_position").set_value("@@@123").run()
+            self.assertTrue(app.error)
+            self.assertTrue(app.button(key="start_interview_btn").disabled)
+            fake_client.responses.create.assert_not_called()
+
+            # 2) Chuỗi vô nghĩa -> gọi gpt-6-luna trả về không hợp lệ -> báo lỗi ngay, nút bắt đầu bị khóa.
+            fake_client.responses.create.return_value = SimpleNamespace(
+                output_text='{"is_valid": false, "reason": "Chuỗi không phải nghề nghiệp phù hợp."}'
+            )
+            app.text_input(key="custom_interview_position").set_value("con mèo biết bay").run()
+            self.assertTrue(app.error)
+            self.assertIn("không hợp lệ", app.error[0].value.casefold())
+            self.assertTrue(app.button(key="start_interview_btn").disabled)
+            self.assertEqual(fake_client.responses.create.call_count, 1)
+            self.assertEqual(fake_client.responses.create.call_args.kwargs["model"], "gpt-6-luna")
+
+            # Đổi độ khó nhưng giữ nguyên vị trí đã kiểm tra -> không gọi lại API trùng.
+            app.selectbox(key="interview_difficulty").select("Nâng cao").run()
+            self.assertEqual(fake_client.responses.create.call_count, 1)
+
+            # 3) Nhập vị trí hợp lệ -> gpt-6-luna chấp nhận -> mở khóa nút bắt đầu và chạy phỏng vấn.
+            fake_client.responses.create.return_value = SimpleNamespace(
+                output_text='{"is_valid": true, "reason": "Vị trí kỹ thuật phù hợp."}'
+            )
+            app.text_input(key="custom_interview_position").set_value("Backend Developer Intern").run()
+            self.assertFalse(app.error)
+            self.assertTrue(app.success)
+            self.assertFalse(app.button(key="start_interview_btn").disabled)
+            app.button(key="start_interview_btn").click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.session_state["interview_job_position"], "Backend Developer Intern")
 
 
 if __name__ == "__main__":

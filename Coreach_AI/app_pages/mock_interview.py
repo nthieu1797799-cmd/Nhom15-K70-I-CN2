@@ -6,12 +6,14 @@ import streamlit as st
 
 from utils.interview import (
     MAX_QUESTIONS,
+    POSITION_VALIDATION_MODEL,
     RUBRIC_LABELS_VI,
     end_interview,
     generate_speech,
     recognize_speech,
     start_interview,
     submit_interview_answer,
+    validate_custom_job_position,
 )
 
 st.session_state.setdefault("user_answer", "")
@@ -26,6 +28,8 @@ st.session_state.setdefault("fullscreen_exit_count", 0)
 st.session_state.setdefault("fullscreen_monitor_version", 0)
 st.session_state.setdefault("is_monitoring", False)
 st.session_state.setdefault("last_audio_hash", None)
+st.session_state.setdefault("custom_position_checked_text", None)
+st.session_state.setdefault("custom_position_validation", None)
 
 st.title(":material/mic: Phỏng vấn thử")
 st.write("Luyện trả lời phỏng vấn theo vị trí và độ khó; câu trả lời được đánh giá theo rubric 0–4 và STAR trong phiên hiện tại.")
@@ -50,15 +54,47 @@ with col1:
 with col2:
     difficulty = st.selectbox("Độ khó", ["Cơ bản", "Trung bình", "Nâng cao"], key="interview_difficulty")
 
+custom_position_valid = True
 if job_position in {"Khác", "Other"}:
+    st.session_state.setdefault(
+        "custom_interview_position",
+        st.session_state.get("job_position", ""),
+    )
     custom_pos = st.text_input(
         "Nhập vị trí ứng tuyển",
-        value=st.session_state.get("job_position", ""),
         placeholder="VD: Backend Developer Intern",
         key="custom_interview_position",
+        max_chars=120,
+        help=f"Hệ thống tự động kiểm tra tính hợp lệ của vị trí bằng OpenAI ({POSITION_VALIDATION_MODEL}) ngay sau khi bạn nhập.",
     )
-    if custom_pos.strip():
-        job_position = custom_pos.strip()
+    cleaned_custom_pos = custom_pos.strip()
+    if not custom_pos:
+        custom_position_valid = False
+        st.session_state["custom_position_checked_text"] = None
+        st.session_state["custom_position_validation"] = None
+        st.info("Hãy nhập tên vị trí ứng tuyển rồi nhấn Enter hoặc nhấp ra ngoài để kiểm tra.")
+    elif not cleaned_custom_pos:
+        custom_position_valid = False
+        st.session_state["custom_position_checked_text"] = None
+        st.session_state["custom_position_validation"] = None
+        st.error("Vị trí ứng tuyển không hợp lệ: không được chỉ chứa khoảng trắng.")
+    else:
+        if st.session_state.get("custom_position_checked_text") != cleaned_custom_pos:
+            with st.spinner(f"Đang kiểm tra vị trí ứng tuyển bằng AI ({POSITION_VALIDATION_MODEL})..."):
+                validation = validate_custom_job_position(cleaned_custom_pos)
+            st.session_state["custom_position_checked_text"] = cleaned_custom_pos
+            st.session_state["custom_position_validation"] = validation
+        validation = st.session_state.get("custom_position_validation") or {
+            "is_valid": False,
+            "reason": "Chưa xác minh được vị trí ứng tuyển.",
+        }
+        if validation["is_valid"]:
+            custom_position_valid = True
+            job_position = cleaned_custom_pos
+            st.success(f"Vị trí hợp lệ: {cleaned_custom_pos} ({validation['reason']})")
+        else:
+            custom_position_valid = False
+            st.error(f"Vị trí ứng tuyển không hợp lệ: {validation['reason']}")
 
 use_cv_jd_context = st.checkbox(
     "Gắn ngữ cảnh JD & khoảng trống CV từ lần phân tích hiện tại (tùy chọn)",
@@ -108,7 +144,11 @@ with st.container(border=True):
             "Bắt đầu phỏng vấn", type="primary", width="stretch", key="start_interview_btn",
             on_click=start_interview, args=(job_position, difficulty),
             kwargs={"use_cv_jd_context": use_cv_jd_context, "snapshot": snapshot, "require_fullscreen": require_fullscreen},
-            disabled=active_interview or (require_fullscreen and not st.session_state.is_fullscreen),
+            disabled=(
+                active_interview
+                or (not custom_position_valid)
+                or (require_fullscreen and not st.session_state.is_fullscreen)
+            ),
         )
     with btn_col2:
         if st.session_state.current_question and not st.session_state.interview_ended:
