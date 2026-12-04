@@ -5,7 +5,7 @@ import streamlit as st
 result = st.session_state.get("match_result")
 snapshot = st.session_state.get("analysis_snapshot")
 
-st.title(":material/home: Tổng quan Coreach AI")
+st.title(":material/home: Tổng quan")
 st.write("Hệ thống đánh giá độ phù hợp CV theo mô tả công việc dựa trên bằng chứng thực tế.")
 
 st.divider()

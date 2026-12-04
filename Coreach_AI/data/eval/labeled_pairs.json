@@ -1,6 +1,7 @@
 [
   {
     "pair_id": "EV-01",
+    "split": "dev",
     "language": "vi",
     "industry": "it",
     "seniority": "mid",
@@ -18,6 +19,7 @@
   },
   {
     "pair_id": "EV-02",
+    "split": "dev",
     "language": "vi",
     "industry": "it",
     "seniority": "senior",
@@ -33,6 +35,7 @@
   },
   {
     "pair_id": "EV-03",
+    "split": "dev",
     "language": "vi",
     "industry": "it",
     "seniority": "junior",
@@ -48,6 +51,7 @@
   },
   {
     "pair_id": "EV-04",
+    "split": "dev",
     "language": "en",
     "industry": "it",
     "seniority": "mid",
@@ -63,6 +67,7 @@
   },
   {
     "pair_id": "EV-05",
+    "split": "dev",
     "language": "cross",
     "industry": "it",
     "seniority": "fresher",
@@ -77,6 +82,7 @@
   },
   {
     "pair_id": "EV-06",
+    "split": "dev",
     "language": "en",
     "industry": "it",
     "seniority": "mid",
@@ -92,6 +98,7 @@
   },
   {
     "pair_id": "EV-07",
+    "split": "dev",
     "language": "vi",
     "industry": "it",
     "seniority": "mid",
@@ -107,6 +114,7 @@
   },
   {
     "pair_id": "EV-08",
+    "split": "dev",
     "language": "vi",
     "industry": "data",
     "seniority": "junior",
@@ -122,6 +130,7 @@
   },
   {
     "pair_id": "EV-09",
+    "split": "dev",
     "language": "cross",
     "industry": "it",
     "seniority": "mid",
@@ -136,6 +145,7 @@
   },
   {
     "pair_id": "EV-10",
+    "split": "dev",
     "language": "vi",
     "industry": "it",
     "seniority": "mid",
@@ -149,6 +159,7 @@
   },
   {
     "pair_id": "EV-11",
+    "split": "dev",
     "language": "vi",
     "industry": "it",
     "seniority": "mid",
@@ -163,6 +174,7 @@
   },
   {
     "pair_id": "EV-12",
+    "split": "dev",
     "language": "en",
     "industry": "data",
     "seniority": "mid",
@@ -174,6 +186,279 @@
       {"key": "da_24m", "status": "matched", "priority": "required", "tag": "years"},
       {"key": "python", "status": "matched", "priority": "required", "tag": "skill"},
       {"key": "tableau", "status": "not_found", "priority": "preferred", "tag": "skill"}
+    ]
+  },
+  {
+    "pair_id": "EV-13",
+    "split": "test",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: Có chứng chỉ AWS\nƯu tiên: Có chứng chỉ Docker",
+    "cv_text": "KỸ NĂNG\nAWS\nDocker\nKINH NGHIỆM LÀM VIỆC\nDevOps Engineer 01/2023 - 12/2024\nTriển khai hạ tầng AWS",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "aws_cert", "status": "not_found", "priority": "required", "tag": "certification"},
+      {"key": "docker_cert", "status": "not_found", "priority": "preferred", "tag": "certification"}
+    ]
+  },
+  {
+    "pair_id": "EV-14",
+    "split": "test",
+    "language": "en",
+    "industry": "it",
+    "seniority": "senior",
+    "jd_text": "Required: AWS Solutions Architect Associate certificate\nPreferred: Kubernetes",
+    "cv_text": "CERTIFICATIONS\nAWS Certified Solutions Architect Associate\nEXPERIENCE\nCloud Engineer 01/2022 - 12/2024\nManaged Kubernetes clusters on AWS",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "aws_saa_cert", "status": "matched", "priority": "required", "tag": "certification"},
+      {"key": "k8s", "status": "matched", "priority": "preferred", "tag": "skill"}
+    ]
+  },
+  {
+    "pair_id": "EV-15",
+    "split": "test",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: IELTS 7.0\nƯu tiên: TOEIC 750",
+    "cv_text": "CHỨNG CHỈ\nIELTS 5.0\nTOEIC 600",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "ielts_70", "status": "not_met", "priority": "required", "tag": "score_threshold"},
+      {"key": "toeic_750", "status": "not_met", "priority": "preferred", "tag": "score_threshold"}
+    ]
+  },
+  {
+    "pair_id": "EV-16",
+    "split": "test",
+    "language": "vi",
+    "industry": "finance",
+    "seniority": "junior",
+    "jd_text": "Bắt buộc: IELTS 6.5 hoặc TOEIC 750\nBắt buộc: GPA 3.2",
+    "cv_text": "CHỨNG CHỈ\nIELTS 7.0\nHỌC VẤN\nCử nhân Tài chính - Ngân hàng, GPA 3.5",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "ielts_or_toeic", "status": "matched", "priority": "required", "tag": "score_threshold"},
+      {"key": "gpa_32", "status": "matched", "priority": "required", "tag": "score_threshold"}
+    ]
+  },
+  {
+    "pair_id": "EV-17",
+    "split": "test",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "junior",
+    "jd_text": "Bắt buộc: Thành thạo Python\nƯu tiên: Có chứng chỉ IELTS 6.5",
+    "cv_text": "KỸ NĂNG\nPython\nCHỨNG CHỈ\nCó chứng chỉ IELTS",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pending",
+    "expected_requirements": [
+      {"key": "proficient_python", "status": "partial", "priority": "required", "tag": "proficiency"},
+      {"key": "ielts_65_missing", "status": "partial", "priority": "preferred", "tag": "score_threshold"}
+    ]
+  },
+  {
+    "pair_id": "EV-18",
+    "split": "test",
+    "language": "vi",
+    "industry": "education",
+    "seniority": "fresher",
+    "jd_text": "Tối thiểu 3 tháng kinh nghiệm dạy gia sư môn Toán hoặc Vật lý\nĐang là sinh viên đại học hoặc đã tốt nghiệp đại học\nCó kỹ năng giao tiếp tốt, nắm bắt tâm lý học sinh\nƯu tiên có kinh nghiệm trợ giảng",
+    "cv_text": "CẨM TÚ\nGIA SƯ ONLINE\nLIÊN HỆ\n0356594360\nHỌC VẤN\nNOW\nHỌC VIỆN TÀI CHÍNH\nKĨ NĂNG\nThân thiện, hòa đồng\nNắm bắt tâm lý học sinh\nTHÀNH TÍCH NỔI BẬT\nGIẢI THƯỞNG KHÁC\nThanh niên tiên tiến cấp tỉnh giai đoạn 2020-2025\nKINH NGHIỆM LÀM VIỆC\nĐã có kinh nghiệm dạy gia sư online 4 tháng môn Toán và Vật lý.\nCó kinh nghiệm làm trợ giảng tại trung tâm",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "tutor_3m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "student_or_grad", "status": "matched", "priority": "unspecified", "tag": "education"},
+      {"key": "comm_and_psych", "status": "partial", "priority": "unspecified", "tag": "free_text"},
+      {"key": "teaching_assistant", "status": "matched", "priority": "preferred", "tag": "free_text"}
+    ]
+  },
+  {
+    "pair_id": "EV-19",
+    "split": "test",
+    "language": "vi",
+    "industry": "education",
+    "seniority": "junior",
+    "jd_text": "Bắt buộc: Đã tốt nghiệp đại học\nBắt buộc: Giảng dạy kiến thức Vật lý",
+    "cv_text": "HỌC VẤN\nNOW\nHỌC VIỆN TÀI CHÍNH\nKĨ NĂNG\nNắm bắt tâm lý học sinh",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "graduated_bachelor", "status": "partial", "priority": "required", "tag": "education"},
+      {"key": "physics_not_psych", "status": "not_found", "priority": "required", "tag": "vn_compound"}
+    ]
+  },
+  {
+    "pair_id": "EV-20",
+    "split": "test",
+    "language": "vi",
+    "industry": "finance",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: Tối thiểu 2 năm Kế toán\nBắt buộc: Thành thạo Excel\nBắt buộc: Tốt nghiệp Đại học",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nKế toán tổng hợp 01/2022 - 12/2024\nLập báo cáo tài chính bằng Excel\nHỌC VẤN\nCử nhân Kế toán - Học viện Tài chính",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "accounting_24m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "excel_prof", "status": "matched", "priority": "required", "tag": "proficiency"},
+      {"key": "bachelor", "status": "matched", "priority": "required", "tag": "education"}
+    ]
+  },
+  {
+    "pair_id": "EV-21",
+    "split": "test",
+    "language": "vi",
+    "industry": "sales",
+    "seniority": "junior",
+    "jd_text": "Bắt buộc: Tối thiểu 1 năm Kinh doanh/Sales\nƯu tiên: Tiếng Anh",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nNhân viên kinh doanh 01/2023 - 06/2024\nTư vấn khách hàng B2B\nKỸ NĂNG\nTiếng Anh giao tiếp",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "sales_12m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "english", "status": "matched", "priority": "preferred", "tag": "skill"}
+    ]
+  },
+  {
+    "pair_id": "EV-22",
+    "split": "test",
+    "language": "vi",
+    "industry": "marketing",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: 2 năm Marketing\nƯu tiên: Thiết kế trên Figma",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nDigital Marketing Executive 01/2024 - 06/2024\nChạy chiến dịch quảng cáo Facebook\nKỸ NĂNG\nFigma",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "marketing_24m", "status": "not_met", "priority": "required", "tag": "years"},
+      {"key": "figma", "status": "matched", "priority": "preferred", "tag": "skill"}
+    ]
+  },
+  {
+    "pair_id": "EV-23",
+    "split": "test",
+    "language": "vi",
+    "industry": "hr_admin",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: 2 năm Nhân sự\nBắt buộc: Tốt nghiệp Đại học",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nChuyên viên Nhân sự 01/2022 - 12/2024\nTuyển dụng và đào tạo nội bộ\nHỌC VẤN\nCử nhân Quản trị nhân lực",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "hr_24m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "bachelor", "status": "matched", "priority": "required", "tag": "education"}
+    ]
+  },
+  {
+    "pair_id": "EV-24",
+    "split": "test",
+    "language": "en",
+    "industry": "design",
+    "seniority": "mid",
+    "jd_text": "Required: 2 years UI/UX Designer\nRequired: Proficient in Figma",
+    "cv_text": "EXPERIENCE\nUI/UX Designer 01/2022 - 12/2024\nDesigned mobile apps in Figma",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "uiux_24m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "figma_prof", "status": "matched", "priority": "required", "tag": "proficiency"}
+    ]
+  },
+  {
+    "pair_id": "EV-25",
+    "split": "test",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: Python\nBắt buộc: Docker",
+    "cv_text": "KỸ NĂNG\nPython",
+    "extraction_incomplete": true,
+    "expected_mandatory_gate": "pending",
+    "expected_requirements": [
+      {"key": "python", "status": "matched", "priority": "required", "tag": "skill"},
+      {"key": "docker_unknown", "status": "unknown", "priority": "required", "tag": "unknown"}
+    ]
+  },
+  {
+    "pair_id": "EV-26",
+    "split": "test",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "junior",
+    "jd_text": "Bắt buộc: Có chứng chỉ ISTQB\nBắt buộc: QA/Tester",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nQA Engineer 01/2023 - 12/2024\nKiểm thử phần mềm web và mobile",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "istqb_cert", "status": "not_found", "priority": "required", "tag": "certification"},
+      {"key": "qa_role", "status": "matched", "priority": "required", "tag": "role"}
+    ]
+  },
+  {
+    "pair_id": "EV-27",
+    "split": "test",
+    "language": "cross",
+    "industry": "data",
+    "seniority": "senior",
+    "jd_text": "Required: Master degree\nRequired: Strong SQL",
+    "cv_text": "EDUCATION\nBachelor of Data Science\nEXPERIENCE\nData Analyst 01/2021 - 12/2024\nBuilt analytical SQL pipelines",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "master_req", "status": "not_met", "priority": "required", "tag": "education"},
+      {"key": "strong_sql", "status": "matched", "priority": "required", "tag": "proficiency"}
+    ]
+  },
+  {
+    "pair_id": "EV-28",
+    "split": "test",
+    "language": "vi",
+    "industry": "engineering",
+    "seniority": "mid",
+    "jd_text": "Bắt buộc: Tối thiểu 2 năm kinh nghiệm bảo trì máy CNC\nƯu tiên: Có chứng chỉ an toàn điện",
+    "cv_text": "KINH NGHIỆM LÀM VIỆC\nCó kinh nghiệm 3 năm bảo trì máy CNC tại nhà máy cơ khí\nCHỨNG CHỈ\nChứng chỉ an toàn điện công nghiệp",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "cnc_24m", "status": "matched", "priority": "required", "tag": "years"},
+      {"key": "safety_cert", "status": "matched", "priority": "preferred", "tag": "certification"}
+    ]
+  },
+  {
+    "pair_id": "EV-29",
+    "split": "test",
+    "language": "vi",
+    "industry": "it",
+    "seniority": "junior",
+    "jd_text": "Bắt buộc: React\nBắt buộc: Node.js",
+    "cv_text": "DỰ ÁN\nXây dựng website bán hàng bằng React\nKỸ NĂNG\nMuốn học Node.js",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "fail",
+    "expected_requirements": [
+      {"key": "react", "status": "matched", "priority": "required", "tag": "skill"},
+      {"key": "nodejs_desire", "status": "not_found", "priority": "required", "tag": "desire"}
+    ]
+  },
+  {
+    "pair_id": "EV-30",
+    "split": "test",
+    "language": "en",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Required: Proficient in Java\nRequired: IELTS 6.5",
+    "cv_text": "SKILLS\nJava\nCERTIFICATIONS\nIELTS 6.5",
+    "extraction_incomplete": true,
+    "expected_mandatory_gate": "pending",
+    "expected_requirements": [
+      {"key": "java_prof", "status": "partial", "priority": "required", "tag": "proficiency"},
+      {"key": "ielts_65", "status": "matched", "priority": "required", "tag": "score_threshold"}
     ]
   }
 ]

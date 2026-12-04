@@ -58,7 +58,7 @@ không có nghĩa là ứng viên không có kỹ năng. Điểm chấm không p
 
 ## Dữ liệu web đang dùng
 
-`Coreach_AI/data/index/active_version.txt` chọn phiên bản chỉ mục; hiện là `v1.0.0`.
+`Coreach_AI/data/index/active_version.txt` chọn phiên bản chỉ mục; hiện là `v1.1.0`.
 Thư mục phiên bản chứa `index.json` và `embeddings.npy`. Web đọc trực tiếp các
 file này để truy xuất mẫu, không dùng MySQL và không đọc toàn bộ dataset gốc mỗi
 lần chấm.

@@ -25,7 +25,8 @@
 }
 
 [data-testid="stMainBlockContainer"] {
-    padding-top: 1.5rem !important;
+    /* Chừa chỗ cho thanh công cụ cố định để không che chữ và biểu tượng tiêu đề. */
+    padding-top: 4rem !important;
     padding-left: 2rem !important;
     padding-right: 2rem !important;
     max-width: 1280px;
@@ -95,6 +96,8 @@ h1, h2, h3 {
     color: var(--text) !important;
     font-weight: 700 !important;
     font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif !important;
+    /* Đủ khoảng cách cho dấu tiếng Việt, kể cả khi tiêu đề xuống dòng. */
+    line-height: 1.4 !important;
 }
 
 /* =================================
@@ -224,7 +227,7 @@ hr {
 
 @media (max-width: 768px) {
     [data-testid="stMainBlockContainer"] {
-        padding: 1rem !important;
+        padding: 4rem 1rem 1rem !important;
     }
 
     h1 {

@@ -35,7 +35,7 @@ if __name__ == "__main__" and not runtime.exists():
 icon_path = Path(__file__).resolve().parent / "assets" / "code_icon.svg"
 
 st.set_page_config(
-    page_title="Coreach AI",
+    page_title="ROLEMATCH",
     page_icon=str(icon_path) if icon_path.is_file() else ":material/code:",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -83,16 +83,16 @@ cv_analysis = st.Page(
 
 mock_interview = st.Page(
     "app_pages/mock_interview.py",
-    title="Phỏng vấn thử (P1)",
+    title="Phỏng vấn thử ",
     icon=":material/mic:",
     help="Phân hệ mở rộng giai đoạn P1: hỏi đáp phỏng vấn thử theo vị trí.",
 )
 
 interview_report = st.Page(
     "app_pages/interview_report.py",
-    title="Báo cáo phỏng vấn (P1)",
+    title="Báo cáo phỏng vấn",
     icon=":material/assessment:",
-    help="Phân hệ mở rộng giai đoạn P1: tổng hợp kết quả luyện phỏng vấn.",
+    help=" tổng hợp kết quả luyện phỏng vấn.",
 )
 
 current_page = st.navigation(
@@ -109,26 +109,26 @@ current_page = st.navigation(
 with st.sidebar:
     if icon_path.is_file():
         icon_svg = icon_path.read_text(encoding="utf-8")
-        st.html(f'<div class="brand-lockup">{icon_svg}<span>Coreach AI</span></div>')
+        st.html(f'<div class="brand-lockup">{icon_svg}<span>ROLEMATCH</span></div>')
     else:
         st.title(":material/code: Coreach AI")
     st.caption("Trợ lý đánh giá & tối ưu CV theo JD")
 
     st.divider()
 
-    st.subheader("LUỒNG CHÍNH (MVP)")
+    st.subheader("")
     st.page_link(dashboard, label="Tổng quan", icon=":material/home:")
     st.page_link(cv_screening, label="Nhập & Xác nhận CV/JD", icon=":material/description:")
     st.page_link(cv_analysis, label="Kết quả Phân tích CV", icon=":material/search:")
 
     st.divider()
 
-    st.subheader("MỞ RỘNG (P1)")
+    st.subheader("MỞ RỘNG")
     st.page_link(mock_interview, label="Phỏng vấn thử", icon=":material/mic:")
     st.page_link(interview_report, label="Báo cáo phỏng vấn", icon=":material/assessment:")
 
     st.divider()
-    st.caption("Dữ liệu chỉ lưu tạm trong phiên hiện tại.")
-    st.caption("Coreach AI © 2026")
+    st.caption(" ")
+    st.caption("rolematch v1.0.0")
 
 current_page.run()

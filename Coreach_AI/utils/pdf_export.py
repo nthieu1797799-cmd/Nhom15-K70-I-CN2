@@ -123,7 +123,27 @@ def export_analysis_pdf(
         lines.append("- Không có mẫu tham khảo được đính kèm.")
 
     lines.append("")
-    lines.append("6. GIỚI HẠN HỆ THỐNG")
+    star_review = report.get("star_review") or {}
+    sec_num = 6
+    if star_review.get("grade") and star_review.get("input_hash") == report.get("input_hash"):
+        grade = star_review["grade"]
+        lines.append(f"{sec_num}. ĐÁNH GIÁ TRÌNH BÀY CV THEO STAR (ĐỘC LẬP VỚI ĐIỂM CV-JD)")
+        lines.append(f"- Điểm trình bày STAR: {grade.get('overall', 0):g}/10")
+        star_names = {"situation": "Bối cảnh", "task": "Nhiệm vụ", "action": "Hành động", "result": "Kết quả"}
+        analysis = grade.get("analysis") or {}
+        for key, label in star_names.items():
+            comp = analysis.get(key) or {}
+            lines.append(f"  + {label}: {comp.get('score', 0)}/10 — Gợi ý: {comp.get('suggestion', '')}")
+            if comp.get("evidence"):
+                lines.append(f"    Bằng chứng CV: {comp['evidence']}")
+        if grade.get("summary"):
+            lines.append(f"- Tóm tắt STAR: {grade['summary']}")
+        if grade.get("rewritten_example"):
+            lines.append(f"- Ví dụ viết lại STAR: {grade['rewritten_example']}")
+        lines.append("")
+        sec_num += 1
+
+    lines.append(f"{sec_num}. GIỚI HẠN HỆ THỐNG")
     for lim in report.get("limitations", []):
         lines.append(f"- {lim}")
 

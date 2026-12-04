@@ -1,7 +1,9 @@
 """Trang nhập CV/JD, xem trước, chỉnh sửa và xác nhận dữ liệu có cấu trúc (SC-02, SC-03)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from hashlib import sha256
+import time
 import pandas as pd
 import streamlit as st
 
@@ -271,7 +273,7 @@ if inputs_valid:
 draft = st.session_state.get("parsed_draft") if inputs_valid else None
 
 st.divider()
-st.subheader("Bước 2: Xác nhận dữ liệu có cấu trúc (SC-03)")
+st.subheader(" 2: Xác nhận dữ liệu có cấu trúc ")
 
 edited_reqs_df: pd.DataFrame | None = None
 confirm_blocked_reason: str | None = None
@@ -325,12 +327,36 @@ else:
         else:
             st.info("Chưa nhận diện kỹ năng từ điển nào trong CV; hệ thống vẫn đối chiếu câu chữ trực tiếp.")
 
-        with st.expander("Xem câu nguồn CV & mốc thời gian"):
+        with st.expander(
+            f"Xem dòng CV đã dùng ({len(cv_profile.evidences)}) & đã loại ({len(cv_profile.dropped_lines)})"
+        ):
             if cv_profile.employment:
+                st.markdown("**Mốc kinh nghiệm đã nhận diện**")
                 for emp in cv_profile.employment:
-                    st.write(f"- **{emp.role}** ({emp.start_month or '?'} → {emp.end_month or '?'}, {emp.min_months or '?'} tháng)")
-            for ev in cv_profile.evidences[:15]:
-                st.caption(f"[{ev.evidence_id}] ({ev.section}) {ev.quote}")
+                    dur_lbl = f"{emp.min_months} tháng" if emp.min_months is not None else "chưa rõ thời lượng"
+                    st.write(f"- **{emp.role[:80]}** ({emp.start_month or '?'} → {emp.end_month or '?'}, {dur_lbl})")
+            if cv_profile.evidences:
+                st.markdown("**Các dòng CV đưa vào đối chiếu**")
+                ev_rows = [
+                    {"Mã": ev.evidence_id, "Mục": ev.section, "Nội dung": ev.quote}
+                    for ev in cv_profile.evidences[:30]
+                ]
+                st.dataframe(
+                    pd.DataFrame(ev_rows),
+                    hide_index=True,
+                    alt="Bảng các dòng CV đã giữ và phân mục để đối chiếu",
+                )
+            if cv_profile.dropped_lines:
+                st.markdown("**Các dòng CV đã tự động loại khỏi chấm điểm**")
+                drop_rows = [
+                    {"Dòng đã loại": item["line"], "Lý do": item["reason"]}
+                    for item in cv_profile.dropped_lines
+                ]
+                st.dataframe(
+                    pd.DataFrame(drop_rows),
+                    hide_index=True,
+                    alt="Bảng các dòng CV đã loại khỏi bộ chấm như thông tin liên hệ hoặc tiêu đề phụ",
+                )
 
     with sc_col2:
         st.markdown("**Danh sách điều kiện JD sẽ chấm (có thể chỉnh sửa)**")
@@ -436,9 +462,24 @@ if st.button(
             for r in reqs:
                 if r.include_in_scoring and r.operator == "min_months":
                     target = r.role_id or r.skill_id or "_general_"
-                    r.conflict = len(active_durations.get(target, set())) > 1
+                    vals = sorted(active_durations.get(target, set()))
+                    r.conflict = len(vals) > 1
+                    r.conflict_note = (
+                        f"Ngưỡng kinh nghiệm mâu thuẫn cho '{target}': {', '.join(f'{v} tháng' for v in vals)}"
+                        if r.conflict
+                        else ""
+                    )
                 elif r.include_in_scoring and r.operator == "degree_min":
-                    r.conflict = len(active_degrees) > 1
+                    vals = sorted(active_degrees)
+                    r.conflict = len(vals) > 1
+                    r.conflict_note = (
+                        f"Ngưỡng học vấn mâu thuẫn: {', '.join(vals)}"
+                        if r.conflict
+                        else ""
+                    )
+                else:
+                    r.conflict = False
+                    r.conflict_note = ""
 
         if cv_mode == "Tải file" and st.session_state.get("cv_parsed") is not None:
             st.session_state["cv_parsed"]["text"] = cleaned_cv
@@ -450,6 +491,7 @@ if st.button(
             cv_file_type = "text"
 
         try:
+            t_match_start = time.perf_counter()
             with st.spinner("Đang đối chiếu bằng chứng và chấm điểm..."):
                 model = None
                 model_load_error = None
@@ -471,6 +513,7 @@ if st.button(
                     cv_mode="file" if cv_mode == "Tải file" else "paste",
                     jd_mode="file" if jd_mode == "Tải file" else "paste",
                 )
+            matching_ms = round((time.perf_counter() - t_match_start) * 1000, 1)
         except ValueError as exc:
             st.error(str(exc))
         except (OSError, RuntimeError) as exc:
@@ -484,45 +527,68 @@ if st.button(
                 if report.get("report_status") == "complete":
                     report["report_status"] = "partial"
 
+            # Lưu ngay điểm trực tiếp vào phiên trước khi chờ các dịch vụ phụ (Retrieval & AI Advisor).
+            st.session_state["match_result"] = report
             inferred_industry = classify_industry(job_position)[0] if job_position.strip() else None
 
-            # Tích hợp truy xuất mẫu tham khảo và tư vấn nếu sẵn sàng (khả dụng một phần khi lỗi).
-            try:
+            def _run_retrieval():
+                t0 = time.perf_counter()
                 from utils.retrieval import retrieve_samples_for_jd
 
-                samples_res = retrieve_samples_for_jd(
+                res = retrieve_samples_for_jd(
                     reqs,
                     job_position=job_position,
                     industry_code=inferred_industry,
                     model=model,
                 )
-                report["samples"] = samples_res["samples"]
-                report["retrieval_status"] = samples_res["retrieval_status"]
-                if samples_res["retrieval_status"] in {"unavailable", "error"} and report["report_status"] == "complete":
-                    report["report_status"] = "partial"
-            except Exception:
-                report["retrieval_status"] = "unavailable"
-                if report["report_status"] == "complete":
-                    report["report_status"] = "partial"
+                return res, round((time.perf_counter() - t0) * 1000, 1)
 
-            try:
+            def _run_advisor(report_copy: dict):
+                t0 = time.perf_counter()
                 from utils.feedback import generate_structured_advice
 
-                advice_res = generate_structured_advice(
-                    report=report,
+                res = generate_structured_advice(
+                    report=report_copy,
                     cv_text=cleaned_cv,
                     jd_text=cleaned_jd,
-                    expected_input_hash=report.get("input_hash"),
+                    expected_input_hash=report_copy.get("input_hash"),
                 )
-                report["advice"] = advice_res["advice"]
-                report["advisor_status"] = advice_res["advisor_status"]
-                if advice_res["advisor_status"] != "complete" and report["report_status"] == "complete":
-                    report["report_status"] = "partial"
-            except Exception:
-                report["advisor_status"] = "unavailable"
-                if report["report_status"] == "complete":
-                    report["report_status"] = "partial"
+                return res, round((time.perf_counter() - t0) * 1000, 1)
 
+            retrieval_ms = 0.0
+            advisor_ms = 0.0
+            with st.spinner("Đang truy xuất mẫu tham khảo và tạo tư vấn..."):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_ret = pool.submit(_run_retrieval)
+                    fut_adv = pool.submit(_run_advisor, deepcopy(report))
+
+                    try:
+                        samples_res, retrieval_ms = fut_ret.result()
+                        report["samples"] = samples_res["samples"]
+                        report["retrieval_status"] = samples_res["retrieval_status"]
+                        if samples_res["retrieval_status"] in {"unavailable", "error"} and report["report_status"] == "complete":
+                            report["report_status"] = "partial"
+                    except Exception:
+                        report["retrieval_status"] = "unavailable"
+                        if report["report_status"] == "complete":
+                            report["report_status"] = "partial"
+
+                    try:
+                        advice_res, advisor_ms = fut_adv.result()
+                        report["advice"] = advice_res["advice"]
+                        report["advisor_status"] = advice_res["advisor_status"]
+                        if advice_res["advisor_status"] != "complete" and report["report_status"] == "complete":
+                            report["report_status"] = "partial"
+                    except Exception:
+                        report["advisor_status"] = "unavailable"
+                        if report["report_status"] == "complete":
+                            report["report_status"] = "partial"
+
+            report["timings_ms"] = {
+                "matching_ms": matching_ms,
+                "retrieval_ms": retrieval_ms,
+                "advisor_ms": advisor_ms,
+            }
             st.session_state["match_result"] = report
             st.session_state["analysis_snapshot"] = {
                 "request_id": report["request_id"],

@@ -2,6 +2,7 @@
 
 import base64
 import os
+from pathlib import Path
 
 from typing import Any
 
@@ -9,15 +10,20 @@ import pymupdf
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from utils.parser import extract_pdf_page_text
 from utils.policy import MAX_OCR_IMAGE_PAGES, OCR_TIMEOUT_SECONDS
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 MODEL = os.getenv("OPENAI_MODEL", "gpt-5.6")
 
 OCR_PROMPT = (
-    "Transcribe all the text in these CV images exactly as written. "
-    "Keep the original language (including Vietnamese diacritics) and the reading order. "
+    "Transcribe all the text in these CV images accurately. "
+    "Keep the original language (including Vietnamese diacritics). "
+    "If the CV uses a multi-column layout, read the top header first, then read the ENTIRE left column "
+    "from top to bottom, then read the ENTIRE right column from top to bottom (never merge text from "
+    "different columns onto the same line). "
+    "Ignore decorative background watermarks, shapes, or icons. "
     "Do not summarize, translate or add comments. Output only the text."
 )
 
@@ -55,8 +61,9 @@ def _transcribe(images: list, timeout_seconds: int = OCR_TIMEOUT_SECONDS) -> str
             "image_url": f"data:{mime};base64,{b64}",
         })
     payload: Any = [{"role": "user", "content": content}]
+    target_model = (os.getenv("OPENAI_MODEL") or "").strip() or MODEL
     response = _client(timeout_seconds=timeout_seconds).responses.create(
-        model=MODEL,
+        model=target_model,
         input=payload,
     )
     return response.output_text.strip()
@@ -102,7 +109,7 @@ def extract_text_with_metadata(
             raise PasswordProtectedError()
         pages_total = len(doc)
         for index, page in enumerate(doc, start=1):
-            text = page.get_text(sort=True)
+            text = extract_pdf_page_text(page)
             if page.get_images():
                 has_embedded_images = True
             if len(text.strip()) >= 30:

@@ -56,13 +56,24 @@ def run_benchmark() -> dict:
     y_pred_a: list[str] = []
     y_pred_b: list[str] = []
     tag_stats: dict[str, list[tuple[str, str]]] = {}
+    split_stats: dict[str, list[tuple[str, str]]] = {}
+    industry_stats: dict[str, list[tuple[str, str]]] = {}
+    language_stats: dict[str, list[tuple[str, str]]] = {}
     offset_checks_ok = 0
     offset_checks_total = 0
     matching_latencies_ms: list[float] = []
+    extra_criteria_count = 0
+    missing_criteria_count = 0
+    count_mismatches: list[dict] = []
+    mandatory_negative_total = 0
+    mandatory_false_positives = 0
 
     for pair in pairs:
         cv_text = pair["cv_text"]
         jd_text = pair["jd_text"]
+        split_name = pair.get("split", "dev")
+        ind_name = pair.get("industry", "unknown")
+        lang_name = pair.get("language", "unknown")
         t0 = time.perf_counter()
         cv_profile = parse_cv_structured(cv_text, extraction_incomplete=pair["extraction_incomplete"])
         jd_parsed = parse_jd_structured(jd_text)
@@ -84,18 +95,68 @@ def run_benchmark() -> dict:
                 if cleaned[ev.text_start:ev.text_end] == ev.quote:
                     offset_checks_ok += 1
 
-        for exp, got in zip(pair["expected_requirements"], report["criteria"]):
-            truth = exp["status"]
-            pred_b = got["status"]
-            pred_a = baseline_a_predict(cv_text, got["requirement"])
-            y_true.append(truth)
-            y_pred_a.append(pred_a)
-            y_pred_b.append(pred_b)
-            tag_stats.setdefault(exp["tag"], []).append((truth, pred_b))
+        expected_reqs = pair["expected_requirements"]
+        actual_reqs = report["criteria"]
+        if len(actual_reqs) != len(expected_reqs):
+            count_mismatches.append({
+                "pair_id": pair["pair_id"],
+                "expected": len(expected_reqs),
+                "actual": len(actual_reqs),
+            })
 
-    labels = ["matched", "partial", "not_met", "not_found"]
+        max_len = max(len(expected_reqs), len(actual_reqs))
+        for idx in range(max_len):
+            if idx < len(expected_reqs) and idx < len(actual_reqs):
+                exp = expected_reqs[idx]
+                got = actual_reqs[idx]
+                truth = exp["status"]
+                pred_b = got["status"]
+                pred_a = baseline_a_predict(cv_text, got["requirement"])
+                y_true.append(truth)
+                y_pred_a.append(pred_a)
+                y_pred_b.append(pred_b)
+                tag_stats.setdefault(exp["tag"], []).append((truth, pred_b))
+                split_stats.setdefault(split_name, []).append((truth, pred_b))
+                industry_stats.setdefault(ind_name, []).append((truth, pred_b))
+                language_stats.setdefault(lang_name, []).append((truth, pred_b))
+                if exp.get("priority") == "required" and truth != "matched":
+                    mandatory_negative_total += 1
+                    if pred_b == "matched":
+                        mandatory_false_positives += 1
+            elif idx < len(expected_reqs):
+                exp = expected_reqs[idx]
+                missing_criteria_count += 1
+                y_true.append(exp["status"])
+                y_pred_a.append("__missing__")
+                y_pred_b.append("__missing__")
+                tag_stats.setdefault(exp["tag"], []).append((exp["status"], "__missing__"))
+                split_stats.setdefault(split_name, []).append((exp["status"], "__missing__"))
+                industry_stats.setdefault(ind_name, []).append((exp["status"], "__missing__"))
+                language_stats.setdefault(lang_name, []).append((exp["status"], "__missing__"))
+            else:
+                got = actual_reqs[idx]
+                extra_criteria_count += 1
+                y_true.append("__extra__")
+                y_pred_a.append(got["status"])
+                y_pred_b.append(got["status"])
+                split_stats.setdefault(split_name, []).append(("__extra__", got["status"]))
+                industry_stats.setdefault(ind_name, []).append(("__extra__", got["status"]))
+                language_stats.setdefault(lang_name, []).append(("__extra__", got["status"]))
+
+    labels = ["matched", "partial", "not_met", "not_found", "unknown"]
     f1_a = macro_f1(y_true, y_pred_a, labels)
     f1_b = macro_f1(y_true, y_pred_b, labels)
+
+    def _summarize_buckets(bucket_map: dict[str, list[tuple[str, str]]]) -> dict[str, dict]:
+        return {
+            key: {
+                "total": len(items),
+                "correct": sum(1 for t, p in items if t == p),
+                "accuracy": round(sum(1 for t, p in items if t == p) / max(1, len(items)), 4),
+                "macro_f1": macro_f1([t for t, _ in items], [p for _, p in items], labels),
+            }
+            for key, items in bucket_map.items()
+        }
 
     tag_acc = {
         tag: {
@@ -105,6 +166,9 @@ def run_benchmark() -> dict:
         }
         for tag, items in tag_stats.items()
     }
+    by_split = _summarize_buckets(split_stats)
+    by_industry = _summarize_buckets(industry_stats)
+    by_language = _summarize_buckets(language_stats)
 
     # Đánh giá truy xuất (30 truy vấn đại diện) trên chỉ mục đã xây.
     ret_latencies_ms: list[float] = []
@@ -155,9 +219,20 @@ def run_benchmark() -> dict:
             "evidence_trace_rate": round(offset_checks_ok / max(1, offset_checks_total), 4),
         },
         "matching": {
+            "total_pairs": len(pairs),
             "total_criteria": len(y_true),
+            "extra_criteria_count": extra_criteria_count,
+            "missing_criteria_count": missing_criteria_count,
+            "count_mismatches": count_mismatches,
+            "mandatory_false_positives": mandatory_false_positives,
+            "mandatory_false_positive_rate": round(
+                mandatory_false_positives / max(1, mandatory_negative_total), 4
+            ),
             "baseline_a_macro_f1": f1_a,
             "baseline_b_macro_f1": f1_b,
+            "by_split": by_split,
+            "by_industry": by_industry,
+            "by_language": by_language,
             "baseline_a_confusion": dict(Counter(zip(y_true, y_pred_a))),
             "baseline_b_confusion": dict(Counter(zip(y_true, y_pred_b))),
             "by_tag": tag_acc,

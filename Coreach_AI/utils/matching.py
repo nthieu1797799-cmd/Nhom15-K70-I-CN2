@@ -1,5 +1,6 @@
 """Đối chiếu từng điều kiện JD với bằng chứng CV có kiểm soát ngưỡng, phủ định và nhóm AND/OR (E-03: FR-15..20)."""
 
+import re
 from typing import Any
 from uuid import uuid4
 
@@ -12,11 +13,15 @@ from utils.contracts import (
     compute_input_hash,
 )
 from utils.extraction import (
+    CERTIFICATION_CUE_PATTERNS,
+    _classify_cv_clause_polarity,
     _intervals_total_months,
     _merge_intervals,
     _ym_to_int,
     extract_education_level,
     extract_roles,
+    extract_score_metrics,
+    extract_skills,
     get_related_skills,
     normalize_text,
     parse_cv_structured,
@@ -41,11 +46,126 @@ DEGREE_LABELS = {
 }
 DEGREE_RANKS = {"college": 2, "bachelor": 3, "master": 4, "phd": 5}
 
+_JD_ACCEPTS_STUDENT = re.compile(
+    r"\b(?:sinh\s+viên|đang\s+học|undergraduate|student)\b",
+    re.IGNORECASE,
+)
+_JD_REQUIRES_GRADUATED = re.compile(
+    r"\b(?:đã\s+tốt\s+nghiệp|tốt\s+nghiệp|graduated)\b",
+    re.IGNORECASE,
+)
+_WORD_RE = re.compile(r"[a-zA-Z0-9À-ỹ+#.]+")
+_FREE_TEXT_STOPWORDS = {
+    "có", "kỹ", "kĩ", "năng", "kinh", "nghiệm", "ưu", "tiên", "bắt", "buộc",
+    "yêu", "cầu", "tối", "thiểu", "ít", "nhất", "tháng", "năm", "làm", "việc",
+    "với", "trong", "về", "và", "hoặc", "các", "của", "cho", "được", "biết",
+    "thành", "thạo", "sử", "dụng", "khả", "tại", "vị", "trí", "tốt", "môn",
+    "công", "ty", "ứng", "viên", "đang", "là", "đã", "từng", "một", "những",
+    "cần", "nhiều", "cao", "dạy", "hệ", "thống", "phần", "mềm", "chuyên",
+    "must", "have", "required", "preferred", "minimum", "least", "experience",
+    "skills", "skill", "years", "year", "months", "month", "good", "strong",
+    "with", "and", "or", "in", "for", "the", "of", "to", "a", "an",
+}
 
-def _semantic_best_match(query_text: str, cv_evidences: list[Evidence], model: Any) -> tuple[Evidence | None, float]:
-    """Tìm ứng viên bằng chứng bằng SentenceTransformer; chỉ làm tín hiệu gợi ý, không ghi đè quy tắc."""
+
+def _content_tokens(text: str) -> list[str]:
+    """Tách các từ nội dung cốt lõi (bỏ hư từ/tiền tố JD) để đối chiếu đa ngành."""
+    tokens = []
+    for raw in _WORD_RE.findall(normalize_text(text)):
+        tok = raw.strip(".")
+        if len(tok) < 2 or tok.isdigit() or tok in _FREE_TEXT_STOPWORDS:
+            continue
+        tokens.append(tok)
+    return list(dict.fromkeys(tokens))
+
+
+def _is_positive_cv_evidence(ev: Evidence) -> bool:
+    """Chỉ dùng bằng chứng khẳng định từ CV (không khớp các câu phủ định hoặc mong muốn học)."""
+    return _classify_cv_clause_polarity(ev.quote) == "affirmed"
+
+
+_CERT_LEVEL_KEYWORDS = {
+    "associate", "professional", "practitioner", "foundational", "specialty",
+    "architect", "developer", "administrator", "engineer", "advanced", "foundation",
+    "pmp", "istqb", "cka", "ckad", "cks", "acca", "cpa", "cfa",
+}
+
+_AMBIGUOUS_SINGLE_SYLLABLES = {
+    "lý", "chính", "học", "sinh", "viên", "nhân", "sự", "nghiệp", "trình", "độ",
+    "hành", "quản", "tài", "công", "tâm", "vật", "pháp", "kinh", "doanh", "trung",
+    "tiếp", "giao", "phân", "tích", "thiết", "kế", "phát", "triển",
+}
+
+
+def _extract_bigrams(text: str) -> set[str]:
+    """Lấy các cụm 2 từ liền kề để chống trùng nhầm âm tiết đơn tiếng Việt (vd 'vật lý' vs 'tâm lý')."""
+    words = [raw.strip(".") for raw in _WORD_RE.findall(normalize_text(text)) if len(raw.strip(".")) >= 2]
+    return {f"{words[i]} {words[i + 1]}" for i in range(len(words) - 1)}
+
+
+def _lexical_best_match(query_text: str, cv_evidences: list[Evidence]) -> tuple[Evidence | None, float, int, int]:
+    """Tìm bằng chứng CV khớp từ khóa nội dung + cụm từ ghép tiếng Việt mạnh nhất."""
+    req_tokens = _content_tokens(query_text)
+    if not req_tokens or not cv_evidences:
+        return None, 0.0, 0, len(req_tokens)
+    req_set = set(req_tokens)
+    req_bigrams = _extract_bigrams(query_text)
+    best_ev: Evidence | None = None
+    best_score = -1.0
+    best_ratio = 0.0
+    best_hits = 0
+
+    for ev in cv_evidences:
+        ev_tokens = set(_content_tokens(ev.quote))
+        if not ev_tokens:
+            continue
+        ev_bigrams = _extract_bigrams(ev.quote)
+        shared_bigrams = req_bigrams & ev_bigrams
+        bigram_words = {w for bg in shared_bigrams for w in bg.split()}
+
+        # Âm tiết đơn mơ hồ (vd 'lý', 'chính', 'học') chỉ được tính nếu khớp theo cụm 2 từ liền kề.
+        matched_tokens = set()
+        for tok in req_set & ev_tokens:
+            if tok in _AMBIGUOUS_SINGLE_SYLLABLES and len(req_set) > 1 and tok not in bigram_words:
+                continue
+            matched_tokens.add(tok)
+
+        hits = len(matched_tokens)
+        if hits == 0:
+            continue
+        ratio = hits / len(req_set)
+        sec_bonus = 0.02 if ev.section in {"experience", "skills", "projects", "certifications"} else (
+            -0.05 if ev.section == "activities" else 0.0
+        )
+        score = ratio + sec_bonus + (0.01 * len(shared_bigrams))
+        if score > best_score:
+            best_score = score
+            best_ev = ev
+            best_ratio = ratio
+            best_hits = hits
+
+    return best_ev, best_ratio, best_hits, len(req_tokens)
+
+
+def _semantic_best_match(
+    query_text: str,
+    cv_evidences: list[Evidence],
+    model: Any,
+    *,
+    cv_vector_cache: dict[str, Any] | None = None,
+) -> tuple[Evidence | None, float]:
+    """Tìm ứng viên bằng chứng bằng SentenceTransformer; tái dùng vector CV đã mã hóa theo lô."""
     if model is None or not cv_evidences:
         return None, 0.0
+    if cv_vector_cache is not None and all(ev.evidence_id in cv_vector_cache for ev in cv_evidences):
+        import numpy as np
+
+        q_vec = model.encode([query_text], normalize_embeddings=True)[0]
+        ev_mat = np.asarray([cv_vector_cache[ev.evidence_id] for ev in cv_evidences])
+        sims = q_vec @ ev_mat.T
+        best_idx = int(sims.argmax())
+        return cv_evidences[best_idx], round(float(sims[best_idx]), 3)
+
     texts = [ev.quote for ev in cv_evidences]
     vectors = model.encode([query_text, *texts], normalize_embeddings=True)
     sims = vectors[0] @ vectors[1:].T
@@ -58,11 +178,13 @@ def _employment_intervals_for_target(
     *,
     role_id: str | None = None,
     skill_id: str | None = None,
+    raw_text: str = "",
 ) -> tuple[int, int, bool, list[str]]:
     """Tính khoảng tháng (min, max, uncertain, evidence_ids) hợp nhất cho vai trò hoặc kỹ năng cụ thể (BR-CV-02, BR-CV-04)."""
     snap_y, snap_m = (int(p) for p in cv_profile.snapshot_month.split("-"))
     snap_ym_int = _ym_to_int(snap_y, snap_m)
 
+    domain_tokens = set(_content_tokens(raw_text)) if (not role_id and not skill_id and raw_text) else set()
     matched_emps = []
     for emp in cv_profile.employment:
         if role_id:
@@ -71,6 +193,10 @@ def _employment_intervals_for_target(
                 matched_emps.append(emp)
         elif skill_id:
             if skill_id in emp.skills:
+                matched_emps.append(emp)
+        elif domain_tokens:
+            emp_tokens = set(_content_tokens(f"{emp.role}\n{emp.responsibilities}"))
+            if domain_tokens & emp_tokens:
                 matched_emps.append(emp)
         else:
             matched_emps.append(emp)
@@ -119,7 +245,7 @@ def _employment_intervals_for_target(
             max_intervals.append((s_min, max(s_min + 1, e_max)))
         elif emp.min_months is not None:
             explicit_months += emp.min_months
-        else:
+        elif min_intervals or max_intervals or explicit_months > 0:
             uncertain = True
 
     min_total = _intervals_total_months(_merge_intervals(min_intervals)) + explicit_months
@@ -158,10 +284,202 @@ def _evaluate_leaf(
     cv_profile: CVProfile,
     ev_map: dict[str, Evidence],
     model: Any = None,
+    *,
+    cv_vector_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Đánh giá một điều kiện lá trên CVProfile và trả kết quả kèm bằng chứng, reason_code và giải thích."""
-    ev_list = list(ev_map.values())
+    # Chỉ đối chiếu trên bằng chứng thuộc CV và loại bỏ mục thông tin liên hệ (P0 fix).
+    ev_list = [
+        ev for ev in ev_map.values()
+        if ev.document_type == "cv" and ev.section != "contact"
+    ]
     extraction_incomplete = cv_profile.extraction_incomplete
+
+    # 0a. Yêu cầu ngưỡng điểm ngoại ngữ / GPA (min_score: IELTS 7.0, TOEIC 750, GPA 3.2...).
+    if req.operator == "min_score" and req.unit:
+        target_metric = str(req.unit).lower()
+        expected_score = float(req.expected_value)
+        metric_label = target_metric.upper()
+
+        negated_evs: list[Evidence] = []
+        numeric_hits: list[tuple[float, Evidence]] = []
+        unscored_hits: list[Evidence] = []
+        for ev in ev_list:
+            ev_metrics = [val for m, val in extract_score_metrics(ev.quote) if m == target_metric]
+            if not ev_metrics:
+                continue
+            if not _is_positive_cv_evidence(ev):
+                negated_evs.append(ev)
+                continue
+            for val in ev_metrics:
+                if val is not None:
+                    numeric_hits.append((val, ev))
+                else:
+                    unscored_hits.append(ev)
+
+        if numeric_hits:
+            best_score, best_ev = max(numeric_hits, key=lambda pair: pair[0])
+            if best_score >= expected_score:
+                return {
+                    "status": "matched",
+                    "evidence_ids": [best_ev.evidence_id],
+                    "evidence": best_ev.quote,
+                    "reason_code": "MATCHED_SCORE_THRESHOLD",
+                    "explanation": f"CV đạt {metric_label} {best_score:g} (đáp ứng ngưỡng yêu cầu ≥ {expected_score:g}).",
+                    "similarity": None,
+                }
+            return {
+                "status": "not_met",
+                "evidence_ids": [best_ev.evidence_id],
+                "evidence": best_ev.quote,
+                "reason_code": "NOT_MET_SCORE_BELOW_THRESHOLD",
+                "explanation": f"CV ghi {metric_label} {best_score:g}, thấp hơn ngưỡng yêu cầu {expected_score:g}.",
+                "similarity": None,
+            }
+
+        if negated_evs:
+            quotes = " | ".join(ev.quote for ev in negated_evs)
+            return {
+                "status": "not_met",
+                "evidence_ids": [ev.evidence_id for ev in negated_evs],
+                "evidence": quotes,
+                "reason_code": "NOT_MET_EXPLICIT_NEGATION",
+                "explanation": f"CV nêu rõ chưa có {metric_label} ('{quotes}').",
+                "similarity": None,
+            }
+
+        if unscored_hits:
+            quotes = " | ".join(ev.quote for ev in unscored_hits)
+            return {
+                "status": "partial",
+                "evidence_ids": [ev.evidence_id for ev in unscored_hits],
+                "evidence": quotes,
+                "reason_code": "PARTIAL_SCORE_MISSING",
+                "explanation": f"CV có nhắc {metric_label} nhưng chưa nêu điểm số cụ thể để đối chiếu ngưỡng {expected_score:g}.",
+                "similarity": None,
+            }
+
+        if extraction_incomplete:
+            return {
+                "status": "unknown",
+                "evidence_ids": [],
+                "evidence": "",
+                "reason_code": "UNKNOWN_EXTRACTION_INCOMPLETE",
+                "explanation": f"Chưa thấy điểm {metric_label} và tài liệu còn phần chưa đọc hết.",
+                "similarity": None,
+            }
+        return {
+            "status": "not_found",
+            "evidence_ids": [],
+            "evidence": "",
+            "reason_code": "NOT_FOUND_SCORE_METRIC",
+            "explanation": f"Chưa thấy bằng chứng {metric_label} ≥ {expected_score:g} trong nội dung CV đã xác nhận.",
+            "similarity": None,
+        }
+
+    # 0b. Yêu cầu chứng chỉ riêng biệt (has_cert: không nhầm với việc chỉ liệt kê kỹ năng).
+    if req.operator == "has_cert":
+        cert_label = req.skill_id or req.raw_text
+        if req.skill_id:
+            negated_skill_facts = [
+                f for f in cv_profile.skills
+                if f.skill_id == req.skill_id and f.polarity == "negated"
+            ]
+            if negated_skill_facts:
+                ev_ids = list(dict.fromkeys(eid for f in negated_skill_facts for eid in f.evidence_ids))
+                quotes = " | ".join(ev_map[eid].quote for eid in ev_ids if eid in ev_map)
+                return {
+                    "status": "not_met",
+                    "evidence_ids": ev_ids,
+                    "evidence": quotes,
+                    "reason_code": "NOT_MET_EXPLICIT_NEGATION",
+                    "explanation": f"CV nêu rõ chưa có/chưa dùng {cert_label} ('{quotes}').",
+                    "similarity": None,
+                }
+
+        cert_candidates = [
+            ev for ev in ev_list
+            if ev.section == "certifications" or CERTIFICATION_CUE_PATTERNS.search(ev.quote)
+        ]
+        negated_cert_evs: list[Evidence] = []
+        matched_cert_evs: list[Evidence] = []
+        req_level_tokens = {
+            tok for tok in _content_tokens(req.raw_text) if tok in _CERT_LEVEL_KEYWORDS
+        }
+        req_core_tokens = {
+            tok for tok in _content_tokens(req.raw_text)
+            if tok not in {"chứng", "chỉ", "chứng", "nhận", "certificate", "certification", "certified", "license", "licence"}
+        }
+
+        for ev in cert_candidates:
+            ev_skills = set(extract_skills(ev.quote))
+            ev_tokens = set(_content_tokens(ev.quote))
+            is_target = bool(
+                (req.skill_id and req.skill_id in ev_skills)
+                or (req_core_tokens and len(req_core_tokens & ev_tokens) >= max(1, min(2, len(req_core_tokens))))
+            )
+            if not is_target:
+                continue
+            if not _is_positive_cv_evidence(ev):
+                negated_cert_evs.append(ev)
+            else:
+                matched_cert_evs.append(ev)
+
+        if matched_cert_evs:
+            if req_level_tokens:
+                level_ok = [
+                    ev for ev in matched_cert_evs
+                    if req_level_tokens.issubset(set(_content_tokens(ev.quote)))
+                ]
+                if not level_ok:
+                    quotes = " | ".join(ev.quote for ev in matched_cert_evs)
+                    return {
+                        "status": "partial",
+                        "evidence_ids": [ev.evidence_id for ev in matched_cert_evs],
+                        "evidence": quotes,
+                        "reason_code": "PARTIAL_CERT_LEVEL_UNCONFIRMED",
+                        "explanation": f"CV có nhắc chứng chỉ {cert_label} nhưng chưa xác nhận đúng cấp độ/hiệu lực theo yêu cầu.",
+                        "similarity": None,
+                    }
+                matched_cert_evs = level_ok
+            quotes = " | ".join(ev.quote for ev in matched_cert_evs)
+            return {
+                "status": "matched",
+                "evidence_ids": [ev.evidence_id for ev in matched_cert_evs],
+                "evidence": quotes,
+                "reason_code": "MATCHED_CERTIFICATION",
+                "explanation": f"CV có bằng chứng chứng chỉ phù hợp ({cert_label}).",
+                "similarity": None,
+            }
+
+        if negated_cert_evs:
+            quotes = " | ".join(ev.quote for ev in negated_cert_evs)
+            return {
+                "status": "not_met",
+                "evidence_ids": [ev.evidence_id for ev in negated_cert_evs],
+                "evidence": quotes,
+                "reason_code": "NOT_MET_EXPLICIT_NEGATION",
+                "explanation": f"CV phủ định có chứng chỉ {cert_label} ('{quotes}').",
+                "similarity": None,
+            }
+
+        if extraction_incomplete:
+            return {
+                "status": "unknown",
+                "evidence_ids": [],
+                "evidence": "",
+                "reason_code": "UNKNOWN_EXTRACTION_INCOMPLETE",
+                "explanation": f"Chưa thấy bằng chứng chứng chỉ {cert_label} và tài liệu còn phần chưa đọc hết.",
+                "similarity": None,
+            }
+        return {
+            "status": "not_found",
+            "evidence_ids": [],
+            "evidence": "",
+            "reason_code": "NOT_FOUND_CERTIFICATION",
+            "explanation": f"Chưa thấy bằng chứng chứng chỉ {cert_label} trong CV (việc chỉ liệt kê kỹ năng không thay thế chứng chỉ).",
+            "similarity": None,
+        }
 
     # 1. Yêu cầu thời gian kinh nghiệm (min_months)
     if req.operator == "min_months":
@@ -187,7 +505,7 @@ def _evaluate_leaf(
                 }
 
         min_m, max_m, uncertain, emp_ev_ids = _employment_intervals_for_target(
-            cv_profile, role_id=req.role_id, skill_id=req.skill_id
+            cv_profile, role_id=req.role_id, skill_id=req.skill_id, raw_text=req.raw_text
         )
         related_used: list[str] = []
         if max_m == 0 and req.skill_id:
@@ -308,8 +626,8 @@ def _evaluate_leaf(
                 "explanation": f"Chưa thấy bằng chứng kinh nghiệm {target_label} và tài liệu còn trang chưa đọc hết.",
                 "similarity": None,
             }
-        # Nếu CV có mục kinh nghiệm đã đọc đầy đủ nhưng vai trò/thời lượng khác hoặc bằng 0:
-        if cv_profile.employment:
+        # Nếu CV có mốc kinh nghiệm có thời lượng đã đọc đầy đủ nhưng vai trò/thời lượng khác hoặc bằng 0:
+        if any(emp.min_months is not None for emp in cv_profile.employment):
             return {
                 "status": "not_met",
                 "evidence_ids": [],
@@ -337,6 +655,20 @@ def _evaluate_leaf(
         if matching_edu:
             ev_ids = list(dict.fromkeys(eid for e in matching_edu for eid in e.get("evidence_ids", [])))
             quotes = " | ".join(ev_map[eid].quote for eid in ev_ids if eid in ev_map)
+            all_in_progress = all(bool(e.get("in_progress", False)) for e in matching_edu)
+            if (
+                all_in_progress
+                and _JD_REQUIRES_GRADUATED.search(req.raw_text)
+                and not _JD_ACCEPTS_STUDENT.search(req.raw_text)
+            ):
+                return {
+                    "status": "partial",
+                    "evidence_ids": ev_ids,
+                    "evidence": quotes,
+                    "reason_code": "PARTIAL_EDUCATION_IN_PROGRESS",
+                    "explanation": f"CV thể hiện đang theo học bậc {req_label}, chưa xác nhận đã tốt nghiệp.",
+                    "similarity": None,
+                }
             return {
                 "status": "matched",
                 "evidence_ids": ev_ids,
@@ -379,13 +711,31 @@ def _evaluate_leaf(
     if req.skill_id:
         facts = [f for f in cv_profile.skills if f.skill_id == req.skill_id]
         affirmed = [f for f in facts if f.polarity == "affirmed"]
-        work_or_proj_or_list = [f for f in affirmed if f.context in {"work", "project", "listed_skill", "other"}]
+        work_or_proj = [f for f in affirmed if f.context in {"work", "project"}]
+        listed_or_other = [f for f in affirmed if f.context in {"listed_skill", "other"}]
+        work_or_proj_or_list = work_or_proj + listed_or_other
         edu_or_cert_only = [f for f in affirmed if f.context in {"education", "certification"}]
         negated = [f for f in facts if f.polarity == "negated"]
         desired = [f for f in facts if f.polarity == "desired"]
 
         if work_or_proj_or_list:
-            ev_ids = list(dict.fromkeys(eid for f in work_or_proj_or_list for eid in f.evidence_ids))
+            # Nếu JD yêu cầu "thành thạo" mà CV chỉ liệt kê kỹ năng tự khai (không có bằng chứng công việc/dự án) -> partial.
+            if req.proficiency_required == "proficient" and not work_or_proj:
+                ev_ids = list(dict.fromkeys(eid for f in listed_or_other for eid in f.evidence_ids))
+                quotes = " | ".join(ev_map[eid].quote for eid in ev_ids if eid in ev_map)
+                return {
+                    "status": "partial",
+                    "evidence_ids": ev_ids,
+                    "evidence": quotes,
+                    "reason_code": "PARTIAL_PROFICIENCY_UNVERIFIED",
+                    "explanation": (
+                        f"CV chỉ liệt kê kỹ năng {req.skill_id} ở mục tự khai, "
+                        "chưa có bằng chứng áp dụng trong công việc hoặc dự án để xác nhận mức 'thành thạo'."
+                    ),
+                    "similarity": None,
+                }
+            chosen_facts = work_or_proj if (req.proficiency_required == "proficient" and work_or_proj) else work_or_proj_or_list
+            ev_ids = list(dict.fromkeys(eid for f in chosen_facts for eid in f.evidence_ids))
             quotes = " | ".join(ev_map[eid].quote for eid in ev_ids if eid in ev_map)
             return {
                 "status": "matched",
@@ -521,9 +871,10 @@ def _evaluate_leaf(
             "similarity": None,
         }
 
-    # 5. Yêu cầu văn bản tự do chưa ánh xạ thực thể chuẩn: đối chiếu chính xác + cosine ứng viên.
+    # 5. Yêu cầu văn bản tự do chưa ánh xạ thực thể chuẩn: đối chiếu chính xác + từ khóa nội dung + cosine trên CV.
+    positive_cv_evs = [ev for ev in ev_list if _is_positive_cv_evidence(ev)]
     norm_req = normalize_text(req.raw_text)
-    for ev in ev_list:
+    for ev in positive_cv_evs:
         if normalize_text(ev.quote) == norm_req:
             return {
                 "status": "matched",
@@ -534,7 +885,32 @@ def _evaluate_leaf(
                 "similarity": 1.0,
             }
 
-    best_ev, sim = _semantic_best_match(req.raw_text, ev_list, model)
+    lex_ev, lex_ratio, lex_hits, req_tok_count = _lexical_best_match(req.raw_text, positive_cv_evs)
+    if lex_ev is not None:
+        if (lex_hits >= 2 and lex_ratio >= 0.85) or (req_tok_count == 1 and lex_hits == 1 and len(_content_tokens(req.raw_text)[0]) >= 4):
+            return {
+                "status": "matched",
+                "evidence_ids": [lex_ev.evidence_id],
+                "evidence": lex_ev.quote,
+                "reason_code": "MATCHED_TEXT_LEXICAL",
+                "explanation": f"Tìm thấy bằng chứng khớp nội dung cốt lõi trong CV ('{lex_ev.quote}').",
+                "similarity": round(lex_ratio, 3),
+            }
+        if lex_hits >= 2 and lex_ratio >= 0.45:
+            return {
+                "status": "partial",
+                "evidence_ids": [lex_ev.evidence_id],
+                "evidence": lex_ev.quote,
+                "reason_code": "PARTIAL_LEXICAL_OVERLAP",
+                "explanation": (
+                    f"CV đáp ứng một phần yêu cầu ({lex_hits}/{req_tok_count} từ khóa nội dung khớp tại '{lex_ev.quote}')."
+                ),
+                "similarity": round(lex_ratio, 3),
+            }
+
+    best_ev, sim = _semantic_best_match(
+        req.raw_text, positive_cv_evs, model, cv_vector_cache=cv_vector_cache
+    )
     if best_ev is not None and sim >= RELATED_THRESHOLD:
         return {
             "status": "partial",
@@ -571,6 +947,8 @@ def evaluate_requirement(
     cv_profile: CVProfile,
     ev_map: dict[str, Evidence],
     model: Any = None,
+    *,
+    cv_vector_cache: dict[str, Any] | None = None,
 ) -> CriterionResult:
     """Đánh giá một JDRequirement (đơn hoặc nhóm AND/OR) và trả CriterionResult chuẩn."""
     weight = float(PRIORITY_WEIGHTS.get(req.priority, 1.0))
@@ -581,7 +959,9 @@ def evaluate_requirement(
         agg_ev_ids: list[str] = []
 
         for child in req.children:
-            leaf = _evaluate_leaf(child, cv_profile, ev_map, model=model)
+            leaf = _evaluate_leaf(
+                child, cv_profile, ev_map, model=model, cv_vector_cache=cv_vector_cache
+            )
             child_statuses.append(leaf["status"])
             for eid in leaf["evidence_ids"]:
                 if eid not in agg_ev_ids:
@@ -626,7 +1006,9 @@ def evaluate_requirement(
             source_evidence_ids=list(req.source_evidence_ids),
         )
 
-    leaf = _evaluate_leaf(req, cv_profile, ev_map, model=model)
+    leaf = _evaluate_leaf(
+        req, cv_profile, ev_map, model=model, cv_vector_cache=cv_vector_cache
+    )
     status = leaf["status"]
     return CriterionResult(
         requirement_id=req.requirement_id,
@@ -707,8 +1089,23 @@ def evaluate_cv_jd(
     for ev in jd_evidences:
         ev_map[ev.evidence_id] = ev
 
+    # Mã hóa vector bằng chứng CV 1 lần theo lô cho cả phiên chấm (tối ưu độ trễ Mốc 4).
+    cv_vector_cache: dict[str, Any] | None = None
+    scorable_cv_evs = [ev for ev in cv_profile.evidences if ev.section != "contact"]
+    if model is not None and scorable_cv_evs:
+        try:
+            batch_vecs = model.encode([ev.quote for ev in scorable_cv_evs], normalize_embeddings=True)
+            cv_vector_cache = {
+                ev.evidence_id: batch_vecs[idx]
+                for idx, ev in enumerate(scorable_cv_evs)
+            }
+        except Exception:
+            cv_vector_cache = None
+
     criteria_dicts = [
-        evaluate_requirement(req, cv_profile, ev_map, model=model).to_dict()
+        evaluate_requirement(
+            req, cv_profile, ev_map, model=model, cv_vector_cache=cv_vector_cache
+        ).to_dict()
         for req in active_reqs
     ]
     scoring = score_criteria(criteria_dicts)

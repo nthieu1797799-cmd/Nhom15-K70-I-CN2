@@ -274,7 +274,7 @@
     "bachelor": {
       "rank": 3,
       "label": "Đại học / Cử nhân",
-      "aliases": ["đại học", "cử nhân", "kỹ sư", "bachelor", "university", "b.s.", "b.sc", "b.a.", "tốt nghiệp đại học", "bằng đại học"]
+      "aliases": ["đại học", "học viện", "đh", "cử nhân", "kỹ sư", "bachelor", "university", "b.s.", "b.sc", "b.a.", "tốt nghiệp đại học", "bằng đại học"]
     },
     "college": {
       "rank": 2,

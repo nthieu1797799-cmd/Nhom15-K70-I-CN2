@@ -1,5 +1,7 @@
 """Giao diện phỏng vấn thử (P1): hỗ trợ nhập chữ/âm thanh, bối cảnh CV/JD tùy chọn và rubric 0-4 (SC-06)."""
 
+from hashlib import sha256
+
 import streamlit as st
 
 from utils.interview import (
@@ -23,8 +25,9 @@ st.session_state.setdefault("is_fullscreen", False)
 st.session_state.setdefault("fullscreen_exit_count", 0)
 st.session_state.setdefault("fullscreen_monitor_version", 0)
 st.session_state.setdefault("is_monitoring", False)
+st.session_state.setdefault("last_audio_hash", None)
 
-st.title(":material/mic: Phỏng vấn thử (P1)")
+st.title(":material/mic: Phỏng vấn thử ")
 st.write("Luyện trả lời phỏng vấn theo vị trí và độ khó; câu trả lời được đánh giá theo rubric 0–4 trong phiên hiện tại.")
 
 snapshot = st.session_state.get("analysis_snapshot")
@@ -76,6 +79,7 @@ if require_fullscreen:
         f"fullscreen_monitor_{st.session_state.fullscreen_monitor_version}",
         st.session_state.is_monitoring,
         exit_count=st.session_state.fullscreen_exit_count,
+        is_fullscreen=st.session_state.is_fullscreen,
     )
     if monitor.is_fullscreen is not None:
         st.session_state.is_fullscreen = bool(monitor.is_fullscreen)
@@ -98,8 +102,12 @@ with st.container(border=True):
         )
     with btn_col2:
         if st.session_state.current_question and not st.session_state.interview_ended:
-            if st.button("Kết thúc phỏng vấn", width="stretch", key="end_interview_btn"):
-                end_interview()
+            st.button(
+                "Kết thúc phỏng vấn",
+                width="stretch",
+                key="end_interview_btn",
+                on_click=end_interview,
+            )
 
     if st.session_state.current_question:
         st.info(st.session_state.current_question, title="Câu hỏi hiện tại")
@@ -117,15 +125,18 @@ with st.container(border=True):
     audio_file = st.audio_input(
         "Ghi âm câu trả lời (không bắt buộc)",
         disabled=not active_turn,
-        key="interview_audio_input",
+        key=f"interview_audio_input_{answered}",
     )
     if audio_file is not None:
-        recognized_text = recognize_speech(audio_file)
-        if recognized_text:
-            st.session_state.user_answer = recognized_text
-            st.success("Đã chuyển giọng nói thành văn bản. Bạn có thể chỉnh sửa trước khi gửi.")
-        else:
-            st.warning("Chưa nhận dạng được giọng nói từ file âm thanh; bạn hãy gõ hoặc sửa trực tiếp ở ô bên dưới.")
+        audio_hash = sha256(audio_file.getvalue()).hexdigest()
+        if audio_hash != st.session_state.get("last_audio_hash"):
+            st.session_state["last_audio_hash"] = audio_hash
+            recognized_text = recognize_speech(audio_file)
+            if recognized_text:
+                st.session_state.user_answer = recognized_text
+                st.success("Đã chuyển giọng nói thành văn bản. Bạn có thể chỉnh sửa trước khi gửi.")
+            else:
+                st.warning("Chưa nhận dạng được giọng nói từ file âm thanh; bạn hãy gõ hoặc sửa trực tiếp ở ô bên dưới.")
 
     st.text_area(
         "Câu trả lời của bạn (nhập chữ luôn khả dụng)",
@@ -158,7 +169,11 @@ with st.container(border=True):
         )
         rub = latest["rubric"]
         r1c1, r1c2 = st.columns(2)
-        r1c1.metric("Chuyên môn", f"{rub['technical_accuracy']}/4", border=True)
+        r1c1.metric(
+            "Chuyên môn",
+            f"{rub['technical_accuracy']}/4" if rub.get("technical_accuracy") is not None else "Chưa đánh giá (offline)",
+            border=True,
+        )
         r1c2.metric("Rõ ràng", f"{rub['clarity']}/4", border=True)
         r2c1, r2c2 = st.columns(2)
         r2c1.metric("Ví dụ", f"{rub['example_quality']}/4", border=True)

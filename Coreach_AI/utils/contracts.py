@@ -117,6 +117,7 @@ class CVProfile:
     education: list[dict[str, Any]] = field(default_factory=list)
     certifications: list[dict[str, Any]] = field(default_factory=list)
     evidences: list[Evidence] = field(default_factory=list)
+    dropped_lines: list[dict[str, str]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     extraction_incomplete: bool = False
     total_work_months: int = 0
@@ -135,6 +136,7 @@ class CVProfile:
             "education": list(self.education),
             "certifications": list(self.certifications),
             "evidences": [item.to_dict() for item in self.evidences],
+            "dropped_lines": list(self.dropped_lines),
             "warnings": list(self.warnings),
             "extraction_incomplete": self.extraction_incomplete,
             "total_work_months": self.total_work_months,
@@ -152,16 +154,17 @@ class JDRequirement:
     requirement_id: str
     category: str  # "skills" | "experience" | "education"
     priority: str  # "required" | "preferred" | "unspecified"
-    operator: str  # "has" | "min_months" | "degree_min" | "and" | "or"
+    operator: str  # "has" | "has_cert" | "min_score" | "min_months" | "degree_min" | "and" | "or"
     raw_text: str
     skill_id: str | None = None
     role_id: str | None = None
     expected_value: Any = None
     unit: str | None = None
+    proficiency_required: str | None = None  # "proficient" | None
     logic_group: str | None = None  # "and" | "or" | None
     children: list["JDRequirement"] = field(default_factory=list)
     source_evidence_ids: list[str] = field(default_factory=list)
-    classification: str = "requirement"  # "requirement" | "responsibility" | "benefit" | "company_intro"
+    classification: str = "requirement"  # "requirement" | "responsibility" | "benefit" | "company_intro" | "non_requirement"
     include_in_scoring: bool = True
     conflict: bool = False
     conflict_note: str = ""
@@ -179,6 +182,7 @@ class JDRequirement:
             "role_id": self.role_id,
             "expected_value": self.expected_value,
             "unit": self.unit,
+            "proficiency_required": self.proficiency_required,
             "logic_group": self.logic_group,
             "children": [child.to_dict() for child in self.children],
             "source_evidence_ids": list(self.source_evidence_ids),
@@ -203,6 +207,7 @@ class JDRequirement:
             role_id=data.get("role_id"),
             expected_value=data.get("expected_value"),
             unit=data.get("unit"),
+            proficiency_required=data.get("proficiency_required"),
             logic_group=data.get("logic_group"),
             children=children,
             source_evidence_ids=list(data.get("source_evidence_ids", [])),

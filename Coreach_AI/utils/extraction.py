@@ -57,6 +57,31 @@ COMPANY_INTRO_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 
+NON_REQUIREMENT_PATTERNS = re.compile(
+    r"(?:\b(?:không\s+yêu\s+cầu\s+(?:bằng\s+cấp|kinh\s+nghiệm|ngoại\s+ngữ|giới\s+tính)|"
+    r"chưa\s+yêu\s+cầu\s+kinh\s+nghiệm|no\s+(?:degree|experience)\s+required)\b)",
+    re.IGNORECASE,
+)
+
+CERTIFICATION_CUE_PATTERNS = re.compile(
+    r"(?:\b(?:chứng\s+chỉ|chứng\s+nhận|certified|certification|certificate|license|licence)\b)",
+    re.IGNORECASE,
+)
+
+PROFICIENCY_REQUIRED_PATTERNS = re.compile(
+    r"(?:\b(?:thành\s+thạo|nắm\s+vững|vững|chuyên\s+sâu|sử\s+dụng\s+thành\s+thạo|"
+    r"proficient|proficiency|strong\s+(?:knowledge|skills?|experience)?|expert|advanced|fluent|mastery)\b)",
+    re.IGNORECASE,
+)
+
+SCORE_METRIC_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("ielts", re.compile(r"\bielts\b(?:\s*(?:từ|tối\s+thiểu|>=|≥|>|trên|tương\s+đương|score|band|:)?\s*(\d+(?:[.,]\d+)?))?", re.IGNORECASE)),
+    ("toeic", re.compile(r"\btoeic\b(?:\s*(?:từ|tối\s+thiểu|>=|≥|>|trên|tương\s+đương|score|:)?\s*(\d{3,4}))?", re.IGNORECASE)),
+    ("toefl", re.compile(r"\btoefl(?:\s*ibt)?\b(?:\s*(?:từ|tối\s+thiểu|>=|≥|>|trên|score|:)?\s*(\d{2,3}))?", re.IGNORECASE)),
+    ("hsk", re.compile(r"\bhsk\s*([1-6])\b", re.IGNORECASE)),
+    ("gpa", re.compile(r"\bgpa\b(?:\s*(?:từ|tối\s+thiểu|>=|≥|>|trên|:)?\s*(\d+(?:[.,]\d+)?))?", re.IGNORECASE)),
+]
+
 REQUIREMENT_CUES = re.compile(
     r"(?:\b(?:yêu cầu|bắt buộc|tối thiểu|ít nhất|thành thạo|có kinh nghiệm|kinh nghiệm|"
     r"tốt nghiệp|bằng cấp|chứng chỉ|ưu tiên|biết sử dụng|sử dụng thành thạo|"
@@ -92,6 +117,38 @@ ACADEMIC_CONTEXT_PATTERNS = re.compile(
     r"course project|academic project|university project|school project|capstone|bootcamp|tự học)\b)",
     re.IGNORECASE,
 )
+
+AWARD_OR_ACTIVITY_PATTERNS = re.compile(
+    r"(?:\b(?:giải\s+(?:nhất|nhì|ba|khuyến\s+khích)|học\s+sinh|thanh\s+niên\s+tiên\s+tiến|"
+    r"đại\s+biểu|đại\s+hội|liên\s+hiệp\s+thanh\s+niên|đoàn\s+thanh\s+niên|giấy\s+khen|bằng\s+khen|"
+    r"nhiệm\s+k[ìỳ]|á\s+khoa|thủ\s+khoa|danh\s+hiệu|cuộc\s+thi|award|honor|scholarship)\b)",
+    re.IGNORECASE,
+)
+
+PURE_CONTACT_LINE_PATTERN = re.compile(
+    r"^(?:(?:sđt|điện\s*thoại|phone|tel|hotline|email|mail|địa\s*chỉ|address|zalo|facebook|linkedin|github)\s*[:：\-]?\s*)?"
+    r"(?:(?:\+?\d[\d\s().\-]{7,}\d)|(?:[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})|(?:https?://\S+)|(?:www\.\S+))$",
+    re.IGNORECASE,
+)
+
+EXPERIENCE_INTRO_PATTERNS = re.compile(
+    r"(?:\b(?:có\s+kinh\s+nghiệm\s+(?:làm|dạy|tham\s+gia)|từng\s+làm|worked\s+as|experience\s+as)\b)",
+    re.IGNORECASE,
+)
+
+IN_PROGRESS_EDUCATION_PATTERNS = re.compile(
+    r"(?:\b(?:sinh\s+viên|đang\s+học|điểm\s+xét\s+tuyển|hiện\s+tại|now|present|undergraduate|student|expected)\b)",
+    re.IGNORECASE,
+)
+
+GRADUATED_EDUCATION_PATTERNS = re.compile(
+    r"(?:\b(?:đã\s+tốt\s+nghiệp|tốt\s+nghiệp|graduated|cử\s+nhân|kỹ\s+sư|thạc\s+sĩ|tiến\s+sĩ|bachelor|master|phd)\b)",
+    re.IGNORECASE,
+)
+
+AWARD_SUBHEADINGS = {
+    "hoc tap", "thanh tich hoc tap", "giai thuong khac", "hoat dong khac", "khen thuong khac",
+}
 
 DURATION_PATTERN = re.compile(
     r"(\d+(?:[.,]\d+)?)\s*\+?\s*(năm|nam|years?|yrs?|tháng|thang|months?)\b",
@@ -242,6 +299,23 @@ def _extract_duration_months(text: str) -> int | None:
     return int(round(raw_num))
 
 
+def extract_score_metrics(text: str) -> list[tuple[str, float | None]]:
+    """Trích các kỳ thi/chỉ số có điểm ngưỡng như IELTS 7.0, TOEIC 750, TOEFL 90, HSK 5, GPA 3.2."""
+    results: list[tuple[str, float | None]] = []
+    for metric, pattern in SCORE_METRIC_PATTERNS:
+        for match in pattern.finditer(text):
+            raw_val = match.group(1) if match.lastindex else None
+            if raw_val:
+                try:
+                    val = float(raw_val.replace(",", "."))
+                except ValueError:
+                    val = None
+            else:
+                val = None
+            results.append((metric, val))
+    return results
+
+
 def _line_spans(text: str) -> list[tuple[str, int, int]]:
     """Tách văn bản theo dòng và gắn offset chính xác (start, end) trên văn bản gốc."""
     spans: list[tuple[str, int, int]] = []
@@ -302,6 +376,8 @@ def _detect_priority(clause: str) -> str:
 
 
 def _classify_jd_clause(clause: str, current_section: str) -> str:
+    if NON_REQUIREMENT_PATTERNS.search(clause):
+        return "non_requirement"
     if BENEFIT_PATTERNS.search(clause):
         return "benefit"
     if COMPANY_INTRO_PATTERNS.search(clause):
@@ -319,6 +395,11 @@ def _canonical_key_for_leaf(req: JDRequirement) -> str:
     if req.operator == "min_months":
         target = req.role_id or req.skill_id or "_general_"
         return f"experience:min_months:{target}:{req.expected_value}"
+    if req.operator == "min_score":
+        return f"education:min_score:{req.unit or 'score'}:{req.expected_value}"
+    if req.operator == "has_cert":
+        target = req.skill_id or normalize_text(req.raw_text)
+        return f"education:has_cert:{target}"
     if req.operator == "degree_min":
         return f"education:degree_min:{req.expected_value}"
     if req.skill_id:
@@ -340,16 +421,51 @@ def _split_and_or_clause(
     edu_level, _ = extract_education_level(clause)
     skills = extract_skills(clause)
     roles = extract_roles(clause)
+    score_metrics = extract_score_metrics(clause)
+    is_cert = bool(CERTIFICATION_CUE_PATTERNS.search(clause))
+    proficiency = "proficient" if PROFICIENCY_REQUIRED_PATTERNS.search(clause) else None
 
-    # Phát hiện nhóm OR trước (ví dụ "AWS hoặc Azure", "AWS or Azure").
+    # Phát hiện nhóm OR trước (ví dụ "AWS hoặc Azure", "IELTS 6.5 hoặc TOEIC 750").
     or_parts = [p.strip(" ,;.") for p in re.split(r"\s+(?:hoặc|or)\s+", clause, flags=re.IGNORECASE) if p.strip()]
     if len(or_parts) >= 2:
         or_children: list[JDRequirement] = []
         for idx, part in enumerate(or_parts, start=1):
+            p_scores = extract_score_metrics(part)
             p_skills = extract_skills(part)
             p_roles = extract_roles(part)
             p_edu, _ = extract_education_level(part)
-            if p_skills:
+            p_cert = bool(CERTIFICATION_CUE_PATTERNS.search(part)) or (is_cert and bool(p_skills))
+            p_prof = "proficient" if (PROFICIENCY_REQUIRED_PATTERNS.search(part) or proficiency) else None
+            if p_scores and p_scores[0][1] is not None:
+                m_name, m_val = p_scores[0]
+                child = JDRequirement(
+                    requirement_id=f"{base_id}_c{idx}",
+                    category="education",
+                    priority=priority,
+                    operator="min_score",
+                    raw_text=part,
+                    expected_value=m_val,
+                    unit=m_name,
+                    source_evidence_ids=[evidence_id],
+                    classification=classification,
+                )
+                child.canonical_key = _canonical_key_for_leaf(child)
+                or_children.append(child)
+            elif p_cert:
+                child = JDRequirement(
+                    requirement_id=f"{base_id}_c{idx}",
+                    category="education",
+                    priority=priority,
+                    operator="has_cert",
+                    raw_text=part,
+                    skill_id=p_skills[0] if p_skills else None,
+                    expected_value=p_skills[0] if p_skills else part,
+                    source_evidence_ids=[evidence_id],
+                    classification=classification,
+                )
+                child.canonical_key = _canonical_key_for_leaf(child)
+                or_children.append(child)
+            elif p_skills:
                 for s_idx, sk in enumerate(p_skills, start=1):
                     child = JDRequirement(
                         requirement_id=f"{base_id}_c{idx}_{s_idx}",
@@ -360,6 +476,7 @@ def _split_and_or_clause(
                         skill_id=sk,
                         expected_value=months if months else sk,
                         unit="months" if months else None,
+                        proficiency_required=None if months else p_prof,
                         source_evidence_ids=[evidence_id],
                         classification=classification,
                     )
@@ -398,6 +515,40 @@ def _split_and_or_clause(
             parent.canonical_key = "or:" + "|".join(sorted(c.canonical_key for c in or_children))
             return parent
 
+    # Yêu cầu điểm ngoại ngữ / GPA có ngưỡng số (IELTS 7.0, TOEIC 750, GPA 3.2...).
+    scored_metrics = [(m, v) for m, v in score_metrics if v is not None]
+    if scored_metrics:
+        m_name, m_val = scored_metrics[0]
+        req = JDRequirement(
+            requirement_id=base_id,
+            category="education",
+            priority=priority,
+            operator="min_score",
+            raw_text=clause,
+            expected_value=m_val,
+            unit=m_name,
+            source_evidence_ids=[evidence_id],
+            classification=classification,
+        )
+        req.canonical_key = _canonical_key_for_leaf(req)
+        return req
+
+    # Yêu cầu chứng chỉ riêng biệt (không nhầm với liệt kê kỹ năng, vd "có chứng chỉ AWS").
+    if is_cert and months is None:
+        req = JDRequirement(
+            requirement_id=base_id,
+            category="education",
+            priority=priority,
+            operator="has_cert",
+            raw_text=clause,
+            skill_id=skills[0] if skills else None,
+            expected_value=skills[0] if skills else clause,
+            source_evidence_ids=[evidence_id],
+            classification=classification,
+        )
+        req.canonical_key = _canonical_key_for_leaf(req)
+        return req
+
     # Nếu có từ 2 kỹ năng trở lên trong cùng một mệnh đề (ví dụ "thành thạo Python và SQL"), gom thành nhóm AND.
     if len(skills) >= 2 and months is None and edu_level is None:
         and_children: list[JDRequirement] = []
@@ -410,6 +561,7 @@ def _split_and_or_clause(
                 raw_text=sk,
                 skill_id=sk,
                 expected_value=sk,
+                proficiency_required=proficiency,
                 source_evidence_ids=[evidence_id],
                 classification=classification,
             )
@@ -504,6 +656,7 @@ def _split_and_or_clause(
             raw_text=clause,
             skill_id=skills[0],
             expected_value=skills[0],
+            proficiency_required=proficiency,
             source_evidence_ids=[evidence_id],
             classification=classification,
         )
@@ -799,9 +952,11 @@ def parse_cv_structured(
     projects: list[dict[str, Any]] = []
     education_entries: list[dict[str, Any]] = []
     certifications: list[dict[str, Any]] = []
+    dropped_lines: list[dict[str, str]] = []
 
     current_section = "other"
     active_emp: Employment | None = None
+    pending_in_progress = False
     ev_idx = 0
     emp_idx = 0
 
@@ -810,6 +965,23 @@ def parse_cv_structured(
         if detected_section is not None:
             current_section = detected_section
             active_emp = None
+            pending_in_progress = False
+            continue
+
+        folded_line = _ascii_fold(line_text).strip(" :：-–—•*")
+        # Cổng lọc dòng rác / liên hệ / tiểu mục / từ trạng thái thời gian đứng đơn lẻ (Layer 2).
+        if current_section == "contact":
+            dropped_lines.append({"line": line_text, "section": "contact", "reason": "Thông tin liên hệ / PII"})
+            continue
+        if current_section == "awards" and folded_line in AWARD_SUBHEADINGS:
+            dropped_lines.append({"line": line_text, "section": "awards", "reason": "Tiểu mục thành tích"})
+            continue
+        if folded_line in PRESENT_TOKENS:
+            pending_in_progress = True
+            dropped_lines.append({"line": line_text, "section": current_section, "reason": "Trạng thái thời gian (gộp vào dòng kế tiếp)"})
+            continue
+        if current_section == "other" and PURE_CONTACT_LINE_PATTERN.fullmatch(line_text.strip(" •*-")):
+            dropped_lines.append({"line": line_text, "section": "contact", "reason": "Dòng SĐT / Email / URL thuần"})
             continue
 
         ev_idx += 1
@@ -825,8 +997,10 @@ def parse_cv_structured(
             )
         )
 
-        # Kiểm tra khoảng thời gian hoặc thời lượng nêu rõ trong các mục kinh nghiệm/dự án/tóm tắt.
+        # Kiểm tra khoảng thời gian hoặc thời lượng nêu rõ trong mục kinh nghiệm (chặn awards/activities).
         date_match = DATE_RANGE_REGEX.search(line_text)
+        if current_section == "other" and date_match is not None and AWARD_OR_ACTIVITY_PATTERNS.search(line_text):
+            date_match = None
         explicit_months = _extract_duration_months(line_text)
         line_roles = extract_roles(line_text)
 
@@ -834,13 +1008,15 @@ def parse_cv_structured(
         is_exp_duration_line = (
             explicit_months is not None
             and not ACADEMIC_CONTEXT_PATTERNS.search(line_text)
+            and not NEGATION_PATTERNS.search(line_text)
             and (
-                bool(line_roles)
+                current_section == "experience"
+                or bool(line_roles)
                 or (
                     bool(line_skills)
-                    and current_section in {"experience", "other"}
+                    and current_section == "other"
                     and any(
-                        kw in _ascii_fold(line_text)
+                        kw in folded_line
                         for kw in ("kinh nghiem", "lam viec", "lam ", "experience", "worked", "using")
                     )
                 )
@@ -892,7 +1068,7 @@ def parse_cv_structured(
                         evidence_ids=[ev_id],
                     )
             else:
-                # Thời lượng nêu trực tiếp như "Làm Backend 12 tháng" hoặc "2 năm Backend".
+                # Thời lượng nêu trực tiếp như "Làm Backend 12 tháng" hoặc "dạy gia sư online 4 tháng".
                 active_emp = Employment(
                     employment_id=emp_id,
                     role=line_roles[0] if line_roles else line_text,
@@ -902,6 +1078,17 @@ def parse_cv_structured(
                     responsibilities=line_text,
                     evidence_ids=[ev_id],
                 )
+            employments.append(active_emp)
+        elif current_section == "experience" and EXPERIENCE_INTRO_PATTERNS.search(line_text) and not NEGATION_PATTERNS.search(line_text):
+            emp_idx += 1
+            emp_id = f"emp_{emp_idx}"
+            active_emp = Employment(
+                employment_id=emp_id,
+                role=line_roles[0] if line_roles else line_text,
+                date_precision="unknown",
+                responsibilities=line_text,
+                evidence_ids=[ev_id],
+            )
             employments.append(active_emp)
         elif active_emp is not None and current_section == "experience":
             active_emp.responsibilities = f"{active_emp.responsibilities}\n{line_text}".strip()
@@ -917,10 +1104,17 @@ def parse_cv_structured(
             })
         elif current_section == "education":
             level_id, rank = extract_education_level(line_text)
+            is_in_prog = bool(
+                pending_in_progress
+                or (IN_PROGRESS_EDUCATION_PATTERNS.search(line_text) and not GRADUATED_EDUCATION_PATTERNS.search(line_text))
+            )
+            if level_id:
+                pending_in_progress = False
             education_entries.append({
                 "text": line_text,
                 "degree_level": level_id,
                 "degree_rank": rank,
+                "in_progress": is_in_prog,
                 "evidence_ids": [ev_id],
             })
         elif current_section == "certifications":
@@ -930,11 +1124,17 @@ def parse_cv_structured(
             })
         elif current_section == "other":
             level_id, rank = extract_education_level(line_text)
-            if level_id and any(k in _ascii_fold(line_text) for k in ("bang", "tot nghiep", "dai hoc", "cu nhan", "ky su", "thac si", "bachelor", "master", "degree")):
+            if level_id and any(k in folded_line for k in ("bang", "tot nghiep", "dai hoc", "hoc vien", "cu nhan", "ky su", "thac si", "bachelor", "master", "degree")):
+                is_in_prog = bool(
+                    pending_in_progress
+                    or (IN_PROGRESS_EDUCATION_PATTERNS.search(line_text) and not GRADUATED_EDUCATION_PATTERNS.search(line_text))
+                )
+                pending_in_progress = False
                 education_entries.append({
                     "text": line_text,
                     "degree_level": level_id,
                     "degree_rank": rank,
+                    "in_progress": is_in_prog,
                     "evidence_ids": [ev_id],
                 })
 
@@ -1012,6 +1212,7 @@ def parse_cv_structured(
         education=education_entries,
         certifications=certifications,
         evidences=evidences,
+        dropped_lines=dropped_lines,
         warnings=list(extraction_warnings or []),
         extraction_incomplete=extraction_incomplete,
         total_work_months=total_months,

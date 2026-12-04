@@ -1,14 +1,19 @@
 """Đánh giá cách trình bày CV theo STAR của dduwc, độc lập với điểm khớp CV–JD."""
 
 import os
+from pathlib import Path
+import re
 from typing import Any
 
+from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, Field
 
 from utils.parser import clean_text, parse_document
 from utils.policy import MAX_CLEANED_CHARS
 from utils.privacy import redact_pii
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 SYSTEM_PROMPT = """
@@ -46,6 +51,19 @@ class GradingError(RuntimeError):
     """Thông báo lỗi STAR an toàn để hiển thị, không chứa cấu hình hoặc API key."""
 
 
+def _evidence_matches_cv(evidence: str, normalized_cv: str) -> bool:
+    """Kiểm tra bằng chứng trích từ CV, cho phép dấu ngoặc bao ngoài hoặc tách đoạn bằng '...'."""
+    cleaned_quote = evidence.strip().strip("\"'“”").strip()
+    if not cleaned_quote:
+        return True
+    segments = [
+        " ".join(seg.strip(" \t\r\n-•*\"'“”").casefold().split())
+        for seg in re.split(r"\.{3,}|…", cleaned_quote)
+    ]
+    segments = [seg for seg in segments if seg]
+    return bool(segments) and all(seg in normalized_cv for seg in segments)
+
+
 def grade_cv_text(cv_text: str, *, client: Any = None) -> dict[str, Any]:
     """Chấm đúng văn bản xem trước đã xác nhận; khởi tạo API khi người dùng yêu cầu."""
     cleaned = clean_text(cv_text)
@@ -58,7 +76,7 @@ def grade_cv_text(cv_text: str, *, client: Any = None) -> dict[str, Any]:
         if not os.getenv("OPENAI_API_KEY", "").strip():
             raise GradingError("Chưa cấu hình OPENAI_API_KEY. Điểm CV–JD hiện tại vẫn được giữ nguyên.")
         client = OpenAI(timeout=25.0)
-    model = os.getenv("OPENAI_STAR_MODEL") or os.getenv("OPENAI_MODEL", "gpt-6-luna")
+    model = (os.getenv("OPENAI_STAR_MODEL") or "").strip() or (os.getenv("OPENAI_MODEL") or "").strip() or "gpt-5.6"
     try:
         completion = client.chat.completions.parse(
             model=model,
@@ -76,7 +94,7 @@ def grade_cv_text(cv_text: str, *, client: Any = None) -> dict[str, Any]:
         components = [grade.analysis.situation, grade.analysis.task, grade.analysis.action, grade.analysis.result]
         for component in components:
             quote = " ".join(component.evidence.casefold().split())
-            if (quote and quote not in normalized) or (not quote and component.score != 0):
+            if (quote and not _evidence_matches_cv(component.evidence, normalized)) or (not quote and component.score != 0):
                 raise GradingError("Bằng chứng STAR chưa khớp nội dung CV. Bạn có thể thử lại.")
         overall = round(sum(component.score for component in components) / 4, 1)
         return {**grade.model_dump(), "overall": overall}

@@ -6,7 +6,11 @@ import os
 import re
 from typing import Any
 
-from utils.extraction import extract_skills
+from utils.extraction import (
+    _classify_cv_clause_polarity,
+    _split_cv_clauses,
+    extract_skills,
+)
 from utils.policy import STATUS_LABELS_VI
 from utils.privacy import redact_pii
 
@@ -273,11 +277,39 @@ def validate_advisor_response(
         for s in (samples.get("jd_samples", []) + samples.get("cv_samples", []))
     }
 
-    cv_known_skills = {
+    cv_affirmed_skills: set[str] = set()
+    cv_negated_skills: set[str] = set()
+    non_affirmed_ev_ids: set[str] = set()
+    for eid in valid_cv_ev_ids:
+        quote = evidences[eid].get("quote", "")
+        clauses = _split_cv_clauses(quote) or [quote]
+        clause_pols = [_classify_cv_clause_polarity(cl) for cl in clauses]
+        if clause_pols and all(pol != "affirmed" for pol in clause_pols):
+            non_affirmed_ev_ids.add(eid)
+        for cl, pol in zip(clauses, clause_pols):
+            for sk in extract_skills(cl):
+                if pol == "affirmed":
+                    cv_affirmed_skills.add(sk)
+                else:
+                    cv_negated_skills.add(sk)
+
+    cv_known_skills = cv_affirmed_skills | {
         sk
         for eid in valid_cv_ev_ids
         for sk in extract_skills(evidences[eid].get("quote", ""))
     }
+    unmet_criteria_skills: set[str] = set()
+    matched_criteria_skills: set[str] = set()
+    for crit in report.get("criteria", []):
+        st_name = crit.get("status")
+        crit_skills = extract_skills(crit.get("requirement", ""))
+        if st_name == "matched":
+            matched_criteria_skills.update(crit_skills)
+        elif st_name in {"not_met", "not_found"}:
+            unmet_criteria_skills.update(crit_skills)
+    contradictory_strength_skills = (cv_negated_skills - cv_affirmed_skills) | (
+        unmet_criteria_skills - matched_criteria_skills
+    )
 
     for item in candidate.get("gaps", []) + candidate.get("action_plan", []):
         if not isinstance(item, dict):
@@ -293,14 +325,35 @@ def validate_advisor_response(
             if sid not in valid_sample_ids:
                 errors.append(f"sample_id không tồn tại: {sid}")
 
+    positive_claim_re = re.compile(
+        r"(?:\b(?:thành\s+thạo|có\s+kinh\s+nghiệm|vững|sử\s+dụng\s+tốt|mạnh\s+về|đáp\s+ứng\s+tốt|"
+        r"proficient|experienced|strong\s+in)\b)",
+        re.IGNORECASE,
+    )
+
     for item in candidate.get("strengths", []):
         if isinstance(item, dict):
+            msg = str(item.get("message", ""))
             for eid in item.get("evidence_ids", []):
                 if eid not in valid_cv_ev_ids:
                     errors.append(f"strength evidence_id không tồn tại: {eid}")
+                elif eid in non_affirmed_ev_ids:
+                    errors.append(f"strength tham chiếu đoạn trích phủ định/mong muốn: {eid}")
             for sid in item.get("sample_ids", []):
                 if sid not in valid_sample_ids:
                     errors.append(f"sample_id không tồn tại: {sid}")
+            for cl in _split_cv_clauses(msg) or [msg]:
+                if _classify_cv_clause_polarity(cl) == "affirmed":
+                    bad_sk = set(extract_skills(cl)) & contradictory_strength_skills
+                    if bad_sk:
+                        errors.append(f"Mục điểm mạnh mâu thuẫn bằng chứng/trạng thái CV: {sorted(bad_sk)}")
+
+    summary_text = str(candidate.get("summary", ""))
+    for cl in _split_cv_clauses(summary_text) or [summary_text]:
+        if _classify_cv_clause_polarity(cl) == "affirmed" and positive_claim_re.search(cl):
+            bad_sk = set(extract_skills(cl)) & contradictory_strength_skills
+            if bad_sk:
+                errors.append(f"Tóm tắt khẳng định kỹ năng trái với bằng chứng CV: {sorted(bad_sk)}")
 
     rewrites = candidate.get("rewrite_examples", [])
     if not isinstance(rewrites, list) or len(rewrites) > 3:

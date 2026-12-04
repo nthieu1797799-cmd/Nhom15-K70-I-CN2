@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+from pathlib import Path
 import re
 from typing import Any
 from uuid import uuid4
@@ -17,7 +18,7 @@ import streamlit as st
 
 from utils.privacy import redact_pii
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 BEHAVIORAL_CUES = re.compile(
     r"(?i)\b(?:kể về|tình huống|khi nào bạn|đã từng xử lý|mâu thuẫn|áp lực|thất bại|làm việc nhóm|"
@@ -42,12 +43,36 @@ def calculate_final_score(original_score: float, fullscreen_exit_count: int) -> 
 
 
 def recognize_speech(audio_file: Any) -> str:
-    """Nhận dạng giọng nói tiếng Việt qua Google Speech Recognition; lỗi trả chuỗi rỗng, không xóa câu trả lời."""
+    """Nhận dạng giọng nói tiếng Việt: ưu tiên OpenAI STT nếu có khóa API, fallback sang Google Speech Recognition."""
     if audio_file is None:
         return ""
-    recognizer = sr.Recognizer()
     try:
         audio_bytes = audio_file.getvalue()
+    except Exception:
+        return ""
+    if not audio_bytes:
+        return ""
+
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if api_key:
+        try:
+            client = OpenAI(timeout=15.0)
+            audio_buf = io.BytesIO(audio_bytes)
+            audio_buf.name = getattr(audio_file, "name", "answer.wav") or "answer.wav"
+            stt_model = (os.getenv("OPENAI_STT_MODEL") or "").strip() or "gpt-4o-mini-transcribe"
+            transcript = client.audio.transcriptions.create(
+                model=stt_model,
+                file=audio_buf,
+                language="vi",
+            )
+            text = str(getattr(transcript, "text", "") or "").strip()
+            if text:
+                return text
+        except Exception:
+            pass
+
+    recognizer = sr.Recognizer()
+    try:
         with sr.AudioFile(io.BytesIO(audio_bytes)) as source:
             audio = recognizer.record(source)
         return str(getattr(recognizer, "recognize_google")(audio, language="vi-VN"))
@@ -105,12 +130,20 @@ def build_cv_jd_context(snapshot: dict[str, Any] | None) -> dict[str, Any]:
 
 def _default_questions(job_position: str, difficulty: str, cv_gaps: list[str] | None = None) -> list[str]:
     gap_hint = f" (liên quan tới {cv_gaps[0]})" if cv_gaps else ""
+    second_gap_hint = f" đặc biệt ở mảng {cv_gaps[1]}" if cv_gaps and len(cv_gaps) > 1 else ""
     return [
         f"Bạn hãy giới thiệu ngắn gọn kinh nghiệm thực tế nổi bật nhất của mình cho vị trí {job_position} (mức {difficulty}){gap_hint}?",
-        f"Hãy kể về một tình huống kỹ thuật hoặc lỗi khó mà bạn từng tự tay xử lý trong dự án gần đây.",
+        "Hãy kể về một tình huống kỹ thuật hoặc lỗi khó mà bạn từng tự tay xử lý trong dự án gần đây.",
         f"Theo bạn, yếu tố quan trọng nhất để thiết kế và kiểm thử hệ thống ổn định ở vị trí {job_position} là gì?",
         "Hãy chia sẻ một lần bạn phải phối hợp xử lý bất đồng hoặc áp lực tiến độ trong nhóm.",
+        f"Nếu được nhận vào vị trí {job_position}, bạn sẽ ưu tiên học hỏi và cải thiện điều gì trong 90 ngày đầu{second_gap_hint}?",
     ]
+
+
+_EVASIVE_ANSWER_RE = re.compile(
+    r"(?i)\b(?:chưa\s+biết|không\s+biết|em\s+không\s+biết|em\s+chưa\s+biết|"
+    r"không\s+rõ|chưa\s+rõ|không\s+nhớ|bỏ\s+qua|skip|don'?t\s+know|no\s+idea)\b"
+)
 
 
 def _rule_evaluate_turn(
@@ -121,40 +154,60 @@ def _rule_evaluate_turn(
     turn_index: int,
     cv_gaps: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Đánh giá dự phòng theo quy tắc khi API không khả dụng; giữ câu trả lời và tính rubric trung thực."""
+    """Đánh giá dự phòng theo quy tắc khi API không khả dụng; không chấm độ đúng chuyên môn bằng độ dài từ."""
     q_type = classify_question_type(question)
     words = answer.strip().split()
     wc = len(words)
+    unique_words = {re.sub(r"[^\wÀ-ỹ]+", "", w.casefold()) for w in words}
+    unique_words.discard("")
+    unique_wc = len(unique_words)
+    unique_ratio = unique_wc / max(1, wc)
 
-    # Heuristic minh bạch trên câu trả lời thật (không bịa chi tiết ngoài câu trả lời).
-    clarity = 3 if wc >= 25 else (2 if wc >= 10 else 1)
-    has_example = bool(re.search(r"(?i)\b(?:ví dụ|dự án|từng làm|triển khai|kết quả|project|built|implemented)\b", answer))
-    example_quality = 3 if (has_example and wc >= 20) else (2 if has_example else 1)
-    tech_accuracy = 3 if wc >= 20 else (2 if wc >= 8 else 1)
-    star_score: int | None = None
-    if q_type == "behavioral":
-        star_hits = sum(
-            bool(re.search(pat, answer, re.IGNORECASE))
-            for pat in (
-                r"\b(?:tình huống|bối cảnh|khi đó|lúc đó|situation)\b",
-                r"\b(?:nhiệm vụ|trách nhiệm|mục tiêu|task)\b",
-                r"\b(?:tôi đã|đã làm|thực hiện|giải pháp|action)\b",
-                r"\b(?:kết quả|sau đó|đạt được|result)\b",
-            )
-        )
-        star_score = min(4, max(1, star_hits))
+    is_repetitive = wc >= 6 and unique_ratio < 0.40
+    is_evasive = bool(_EVASIVE_ANSWER_RE.search(answer)) and unique_wc <= 10
 
     pool = _default_questions(job_position, difficulty, cv_gaps)
     next_q = pool[min(turn_index + 1, len(pool) - 1)]
 
-    fb_parts = [
-        f"Câu trả lời có độ dài {wc} từ.",
-        "Đã có ví dụ thực tế." if has_example else "Nên bổ sung một ví dụ cụ thể từ công việc/dự án đã làm.",
-    ]
-    if q_type == "behavioral":
-        fb_parts.append("Đây là câu hỏi hành vi: bạn nên trình bày đủ Bối cảnh – Nhiệm vụ – Hành động – Kết quả (STAR).")
+    # Ở chế độ quy tắc không có AI, tuyệt đối không chấm điểm đúng chuyên môn bằng độ dài.
+    tech_accuracy: int | None = None
+
+    if is_repetitive or is_evasive or unique_wc < 4:
+        clarity = 0 if (is_repetitive or unique_wc < 3) else 1
+        example_quality = 0
+        star_score: int | None = 0 if q_type == "behavioral" else None
+        feedback = (
+            "Chưa ghi nhận nội dung trả lời cụ thể (câu trả lời quá ngắn, lặp từ hoặc chưa biết). "
+            "Ở chế độ dự phòng không dùng AI, hệ thống không chấm điểm đúng chuyên môn và chỉ góp ý cách trình bày: "
+            "hãy nêu trực tiếp cách tiếp cận và một ví dụ thực tế bạn từng làm."
+        )
     else:
-        fb_parts.append("Đây là câu hỏi chuyên môn (không trừ điểm STAR): hãy đi thẳng vào cơ chế và đánh đổi kỹ thuật.")
+        clarity = 3 if unique_wc >= 20 else (2 if unique_wc >= 10 else 1)
+        has_example = bool(re.search(r"(?i)\b(?:ví dụ|dự án|từng làm|triển khai|kết quả|project|built|implemented)\b", answer))
+        example_quality = 3 if (has_example and unique_wc >= 16) else (2 if has_example else 1)
+        star_score = None
+        if q_type == "behavioral":
+            star_hits = sum(
+                bool(re.search(pat, answer, re.IGNORECASE))
+                for pat in (
+                    r"\b(?:tình huống|bối cảnh|khi đó|lúc đó|situation)\b",
+                    r"\b(?:nhiệm vụ|trách nhiệm|mục tiêu|task)\b",
+                    r"\b(?:tôi đã|đã làm|thực hiện|giải pháp|action)\b",
+                    r"\b(?:kết quả|sau đó|đạt được|result)\b",
+                )
+            )
+            star_score = min(4, max(1, star_hits))
+
+        fb_parts = [
+            f"Câu trả lời có {wc} từ ({unique_wc} từ khác nhau).",
+            "Chế độ dự phòng không dùng AI: chưa đánh giá được độ đúng chuyên môn, chỉ góp ý cấu trúc trình bày.",
+            "Đã có ví dụ thực tế." if has_example else "Nên bổ sung một ví dụ cụ thể từ công việc/dự án đã làm.",
+        ]
+        if q_type == "behavioral":
+            fb_parts.append("Đây là câu hỏi hành vi: bạn nên trình bày đủ Bối cảnh – Nhiệm vụ – Hành động – Kết quả (STAR).")
+        else:
+            fb_parts.append("Đây là câu hỏi chuyên môn (không trừ điểm STAR): hãy đi thẳng vào cơ chế và đánh đổi kỹ thuật.")
+        feedback = " ".join(fb_parts)
 
     return {
         "question_type": q_type,
@@ -164,7 +217,7 @@ def _rule_evaluate_turn(
             "example_quality": example_quality,
             "star_method": star_score,
         },
-        "feedback": " ".join(fb_parts),
+        "feedback": feedback,
         "evidence_quote": answer.strip()[:220],
         "next_question": next_q,
         "source": "rules",
@@ -387,6 +440,7 @@ def start_interview(
     st.session_state.is_monitoring = require_fullscreen
     st.session_state.feedback_audio = None
     st.session_state.feedback_audio_turn = None
+    st.session_state.last_audio_hash = None
 
 
 def end_interview() -> None:
@@ -398,6 +452,7 @@ def end_interview() -> None:
     st.session_state.interview_pending = False
     st.session_state.completed_fullscreen_exit_count = st.session_state.get("fullscreen_exit_count", 0)
     st.session_state.is_monitoring = False
+    st.session_state.last_audio_hash = None
 
 
 def submit_interview_answer(job_position: str, difficulty: str) -> None:
@@ -443,6 +498,7 @@ def submit_interview_answer(job_position: str, difficulty: str) -> None:
         })
         st.session_state.interview_history = history
         st.session_state.user_answer = ""
+        st.session_state.last_audio_hash = None
         if len(history) >= MAX_QUESTIONS:
             end_interview()
         else:

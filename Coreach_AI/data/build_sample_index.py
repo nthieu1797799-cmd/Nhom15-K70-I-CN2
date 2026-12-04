@@ -118,27 +118,66 @@ def _make_sample_id(kind: str, source: str, source_record_id: str) -> str:
     return f"{kind}:{source}:{source_record_id}"
 
 
+TARGET_INDUSTRIES = (
+    "it", "sales", "marketing", "finance", "hr_admin",
+    "education", "healthcare", "engineering", "construction", "design",
+)
+
+
+def _chunk_full_text(
+    text: str,
+    *,
+    max_chars: int = 1200,
+    overlap: int = 150,
+    max_chunks: int = 4,
+) -> list[str]:
+    """Chia đoạn toàn văn CV/JD có chồng lấp để không bỏ sót nội dung ở phần sau tài liệu."""
+    cleaned = clean_text(text)
+    if not cleaned:
+        return []
+    if len(cleaned) <= max_chars:
+        return [cleaned]
+    chunks: list[str] = []
+    start = 0
+    step = max(200, max_chars - overlap)
+    while start < len(cleaned) and len(chunks) < max_chunks:
+        end = min(len(cleaned), start + max_chars)
+        if end < len(cleaned):
+            # Cắt gọn tại ranh giới xuống dòng hoặc khoảng trắng gần nhất.
+            nl = cleaned.rfind("\n", start + step // 2, end)
+            sp = cleaned.rfind(" ", start + step // 2, end)
+            cut = nl if nl != -1 else sp
+            if cut > start:
+                end = cut
+        segment = cleaned[start:end].strip()
+        if segment:
+            chunks.append(segment)
+        if end >= len(cleaned):
+            break
+        start = max(start + 1, end - overlap)
+    return chunks
+
+
 def _prepare_raw_records(
     *,
     cv_path: Path,
     jd_path: Path,
     limit_cv: int = 300,
-    limit_jd: int = 400,
+    limit_jd: int = 500,
 ) -> list[dict[str, Any]]:
-    """Đọc tập đại diện từ file nguồn raw, lọc đa ngành và không giữ bản sao trùng."""
+    """Lấy mẫu phân tầng đều qua 10 nhóm ngành từ file nguồn raw, tránh lệch ngành như v1.0.0."""
     records: list[dict[str, Any]] = []
     if cv_path.is_file():
-        per_category: Counter[str] = Counter()
-        max_per_cat = max(10, limit_cv // 15) if limit_cv else 10**9
+        per_ind: Counter[str] = Counter()
+        cv_quota = max(1, limit_cv // len(TARGET_INDUSTRIES)) if limit_cv else 10**9
+        cv_buckets: dict[str, list[dict[str, Any]]] = {ind: [] for ind in TARGET_INDUSTRIES}
+        cv_other: list[dict[str, Any]] = []
         for row in source_rows("cv", cv_path):
             values = convert_row("cv", row)
             if values is None:
                 continue
             _, _, category, cv_text, industry_code, source, source_record_id = values
-            if limit_cv and per_category[category] >= max_per_cat and len(records) >= limit_cv // 2:
-                continue
-            per_category[category] += 1
-            records.append({
+            rec = {
                 "kind": "cv",
                 "title": f"CV mẫu ({category or 'Chung'})",
                 "raw_label": category,
@@ -146,25 +185,33 @@ def _prepare_raw_records(
                 "text": cv_text,
                 "source": source,
                 "source_record_id": str(source_record_id),
-            })
-            if limit_cv and sum(1 for r in records if r["kind"] == "cv") >= limit_cv:
+            }
+            if industry_code in cv_buckets:
+                if len(cv_buckets[industry_code]) < cv_quota:
+                    cv_buckets[industry_code].append(rec)
+                    per_ind[industry_code] += 1
+            elif len(cv_other) < max(10, cv_quota // 2):
+                cv_other.append(rec)
+            if limit_cv and all(len(v) >= cv_quota for v in cv_buckets.values()):
                 break
+        cv_selected = [rec for ind in TARGET_INDUSTRIES for rec in cv_buckets[ind]]
+        if limit_cv and len(cv_selected) < limit_cv:
+            cv_selected.extend(cv_other[: max(0, limit_cv - len(cv_selected))])
+        records.extend(cv_selected[:limit_cv] if limit_cv else cv_selected)
 
     if jd_path.is_file():
-        per_ind: Counter[str] = Counter()
-        jd_count = 0
-        max_per_ind = max(25, limit_jd // 8) if limit_jd else 10**9
+        jd_quota = max(1, limit_jd // len(TARGET_INDUSTRIES)) if limit_jd else 10**9
+        jd_buckets: dict[str, list[dict[str, Any]]] = {ind: [] for ind in TARGET_INDUSTRIES}
+        jd_other: list[dict[str, Any]] = []
+        scanned_jds = 0
+        max_scan = 80_000
         for row in source_rows("jd", jd_path):
+            scanned_jds += 1
             values = convert_row("jd", row)
             if values is None:
                 continue
             _, job_title, raw_ind, _, jd_text, industry_code, source, source_record_id = values
-            bucket = industry_code or "pending"
-            if limit_jd and per_ind[bucket] >= max_per_ind and jd_count >= limit_jd // 2:
-                continue
-            per_ind[bucket] += 1
-            jd_count += 1
-            records.append({
+            rec = {
                 "kind": "jd",
                 "title": job_title or "JD mẫu",
                 "raw_label": raw_ind,
@@ -172,9 +219,20 @@ def _prepare_raw_records(
                 "text": jd_text,
                 "source": source,
                 "source_record_id": str(source_record_id),
-            })
-            if limit_jd and jd_count >= limit_jd:
+            }
+            if industry_code in jd_buckets:
+                if len(jd_buckets[industry_code]) < jd_quota:
+                    jd_buckets[industry_code].append(rec)
+            elif len(jd_other) < max(10, jd_quota // 2):
+                jd_other.append(rec)
+            if limit_jd and all(len(v) >= jd_quota for v in jd_buckets.values()):
                 break
+            if scanned_jds >= max_scan:
+                break
+        jd_selected = [rec for ind in TARGET_INDUSTRIES for rec in jd_buckets[ind]]
+        if limit_jd and len(jd_selected) < limit_jd:
+            jd_selected.extend(jd_other[: max(0, limit_jd - len(jd_selected))])
+        records.extend(jd_selected[:limit_jd] if limit_jd else jd_selected)
 
     return records
 
@@ -243,11 +301,12 @@ def build_index_from_records(
                 for c in (r.children or [r])
                 if c.role_id
             } | set(extract_roles(rec.get("title", ""))))
-            req_texts = [r.raw_text for r in reqs[:12]]
+            req_texts = [r.raw_text for r in reqs]
             chunk_candidates = [
                 ("summary", f"{redact_pii(rec.get('title', 'JD mẫu'))} | {' '.join(skills)} {' '.join(roles)}".strip()),
-                ("requirements", "\n".join(req_texts)),
             ]
+            for c_idx, part in enumerate(_chunk_full_text("\n".join(req_texts), max_chars=1200, max_chunks=3), start=1):
+                chunk_candidates.append((f"requirements_{c_idx}", part))
         else:
             cv_profile = parse_cv_structured(redacted_full)
             affirmed_skills = sorted({s.skill_id for s in cv_profile.skills if s.polarity == "affirmed"})
@@ -263,8 +322,9 @@ def build_index_from_records(
             summary_lines = [line for line in redacted_full.splitlines()[:10] if line.strip()]
             chunk_candidates = [
                 ("skills_summary", f"{' '.join(roles)} | {' '.join(skills)} | {' '.join(summary_lines[:4])}".strip()),
-                ("body", "\n".join(redacted_full.splitlines()[:25])),
             ]
+            for c_idx, part in enumerate(_chunk_full_text(redacted_full, max_chars=1200, max_chunks=3), start=1):
+                chunk_candidates.append((f"body_{c_idx}", part))
 
         seen_ids.add(sample_id)
         seen_hashes.add(content_hash)

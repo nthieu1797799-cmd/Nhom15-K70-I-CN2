@@ -48,9 +48,15 @@ class ParsedDocument(TypedDict, total=False):
 
 
 SECTION_HEADINGS = {
+    "contact": {
+        "contact", "contact info", "contact information", "personal info",
+        "personal information", "lien he", "thong tin lien he", "thong tin ca nhan",
+    },
     "skills": {
         "skills", "technical skills", "key skills", "core competencies",
-        "ky nang", "ky nang chuyen mon", "cong nghe su dung",
+        "soft skills", "hard skills", "ky nang", "ki nang",
+        "ky nang chuyen mon", "ki nang chuyen mon", "ky nang mem", "ki nang mem",
+        "cong nghe su dung",
     },
     "experience": {
         "experience", "work experience", "professional experience",
@@ -59,8 +65,17 @@ SECTION_HEADINGS = {
     "education": {"education", "academic background", "hoc van", "trinh do hoc van"},
     "projects": {"projects", "personal projects", "academic projects", "du an", "du an ca nhan", "du an tieu bieu"},
     "certifications": {"certifications", "certificates", "licenses", "chung chi", "bang cap chung chi"},
+    "awards": {
+        "awards", "honors", "achievements", "honors & awards", "honors and awards",
+        "giai thuong", "giai thuong khac", "thanh tich", "thanh tich noi bat",
+        "khen thuong", "giai thuong va thanh tich",
+    },
+    "activities": {
+        "activities", "extracurricular activities", "volunteer", "volunteering",
+        "hoat dong", "hoat dong ngoai khoa", "hoat dong xa hoi", "tinh nguyen",
+    },
     "summary": {"summary", "profile", "objective", "career objective", "gioi thieu", "muc tieu nghe nghiep"},
-    "other": {"languages", "interests", "awards", "references", "ngoai ngu", "so thich", "giai thuong"},
+    "other": {"languages", "interests", "references", "ngoai ngu", "so thich"},
 }
 
 
@@ -131,6 +146,60 @@ def split_sections(text: str) -> dict[str, str]:
     return {key: "\n".join(lines) for key, lines in sections.items()}
 
 
+def extract_pdf_page_text(page: Any) -> str:
+    """Đọc văn bản từ 1 trang PDF có nhận diện bố cục 2 cột (Header -> Cột trái -> Cột phải -> Footer)."""
+    try:
+        raw_blocks = page.get_text("blocks")
+    except Exception:
+        return page.get_text(sort=True)
+
+    text_blocks = [
+        (float(b[0]), float(b[1]), float(b[2]), float(b[3]), str(b[4]).strip())
+        for b in raw_blocks
+        if len(b) >= 5 and str(b[4]).strip()
+    ]
+    page_width = float(getattr(getattr(page, "rect", None), "width", 0.0) or 0.0)
+    if len(text_blocks) < 4 or page_width <= 0:
+        return page.get_text(sort=True)
+
+    best_split = None
+    best_score = -1
+    for ratio in (0.36, 0.40, 0.44, 0.48, 0.52):
+        gutter = page_width * ratio
+        left_b, right_b, wide_b = [], [], []
+        for blk in text_blocks:
+            x0, y0, x1, y1, _ = blk
+            if (x1 - x0) > page_width * 0.60 or (x0 < gutter - 12 and x1 > gutter + 12):
+                wide_b.append(blk)
+            elif x1 <= gutter + 14:
+                left_b.append(blk)
+            elif x0 >= gutter - 14:
+                right_b.append(blk)
+            else:
+                wide_b.append(blk)
+        if len(left_b) >= 2 and len(right_b) >= 2:
+            left_y0, left_y1 = min(b[1] for b in left_b), max(b[3] for b in left_b)
+            right_y0, right_y1 = min(b[1] for b in right_b), max(b[3] for b in right_b)
+            vertical_overlap = min(left_y1, right_y1) - max(left_y0, right_y0)
+            if vertical_overlap > 40:
+                score = len(left_b) + len(right_b) - len(wide_b)
+                if score > best_score:
+                    best_score = score
+                    best_split = (left_b, right_b, wide_b)
+
+    if best_split is None:
+        return page.get_text(sort=True)
+
+    left_b, right_b, wide_b = best_split
+    min_col_y = min(min(b[1] for b in left_b), min(b[1] for b in right_b))
+    headers = sorted((b for b in wide_b if b[3] <= min_col_y + 18), key=lambda b: (b[1], b[0]))
+    footers = sorted((b for b in wide_b if b not in headers), key=lambda b: (b[1], b[0]))
+    left_sorted = sorted(left_b, key=lambda b: (b[1], b[0]))
+    right_sorted = sorted(right_b, key=lambda b: (b[1], b[0]))
+    ordered = headers + left_sorted + right_sorted + footers
+    return "\n".join(b[4] for b in ordered)
+
+
 def _read_pdf(data: bytes) -> tuple[str, list[str], dict[str, Any]]:
     """Đọc bytes PDF bằng PyMuPDF; báo rõ trang đọc được và trang trống/scan."""
     warnings: list[str] = []
@@ -144,7 +213,7 @@ def _read_pdf(data: bytes) -> tuple[str, list[str], dict[str, Any]]:
                 raise ParseError("Upload a PDF without password protection.", error_code=ERROR_PARSE_FAILED)
             pages_total = len(document)
             for number, page in enumerate(document, start=1):
-                text = page.get_text(sort=True)
+                text = extract_pdf_page_text(page)
                 pages.append(text)
                 if text.strip():
                     pages_read.append(number)

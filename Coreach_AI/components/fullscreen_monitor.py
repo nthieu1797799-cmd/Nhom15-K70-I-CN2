@@ -55,12 +55,20 @@ export default function(component) {
         state.wasFullscreen = full;
         updateStatus();
     }
+    function onVisibilityChange() {
+        if (state.monitoring && document.hidden) {
+            state.exitCount++;
+            updateStatus();
+        }
+    }
     button.addEventListener('click', enterFullscreen);
     document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     updateStatus();
     return () => {
         button.removeEventListener('click', enterFullscreen);
         document.removeEventListener('fullscreenchange', onFullscreenChange);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
     };
 }
 """
@@ -68,13 +76,19 @@ export default function(component) {
 fullscreen_component = st.components.v2.component("fullscreen_monitor", html=HTML, js=JS)
 
 
-def render_fullscreen_monitor(component_key: str, monitoring: bool, *, exit_count: int = 0):
+def render_fullscreen_monitor(
+    component_key: str,
+    monitoring: bool,
+    *,
+    exit_count: int = 0,
+    is_fullscreen: bool = False,
+):
     """Gửi bộ đếm của phiên sang trình duyệt; không ghi hình hay lưu dữ liệu ra ngoài."""
     return fullscreen_component(
         key=component_key,
         data={"monitoring": monitoring, "exitCount": exit_count},
         height=150,
-        default={"is_fullscreen": False, "exit_count": exit_count},
+        default={"is_fullscreen": is_fullscreen, "exit_count": exit_count},
         on_is_fullscreen_change=lambda: None,
         on_exit_count_change=lambda: None,
     )

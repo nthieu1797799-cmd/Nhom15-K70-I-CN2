@@ -45,6 +45,14 @@ class BranchIntegrationTests(unittest.TestCase):
         with self.assertRaises(GradingError):
             grade_cv_text(CV, client=client)
 
+        quoted = grade_payload()
+        quoted["analysis"]["action"]["evidence"] = '"Tôi dùng Python... dự án nhóm."'
+        client.chat.completions.parse.return_value.choices[0].message.parsed = CVGrade(**quoted)
+        with patch.dict("os.environ", {"OPENAI_STAR_MODEL": "", "OPENAI_MODEL": ""}):
+            grade_quoted = grade_cv_text(CV, client=client)
+        self.assertEqual(grade_quoted["overall"], 6)
+        self.assertEqual(client.chat.completions.parse.call_args.kwargs["model"], "gpt-5.6")
+
     def test_star_missing_configuration_does_not_create_client(self):
         with patch.dict("os.environ", {"OPENAI_API_KEY": ""}), patch("utils.star_grading.OpenAI") as client:
             with self.assertRaises(GradingError):
@@ -113,6 +121,9 @@ class BranchIntegrationTests(unittest.TestCase):
             app.button(key="end_interview_btn").click().run()
             self.assertFalse(app.exception)
             self.assertEqual(app.session_state["completed_fullscreen_exit_count"], 2)
+            self.assertTrue(app.session_state["interview_ended"])
+            self.assertFalse(app.session_state["is_monitoring"])
+            self.assertFalse(app.checkbox(key="enable_fullscreen_monitor").disabled)
 
     def test_dvs_penalty_boundaries(self):
         self.assertEqual([calculate_final_score(80, count) for count in range(7)], [80, 80, 56, 40, 24, 0, 0])
