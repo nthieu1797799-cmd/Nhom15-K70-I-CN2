@@ -11,7 +11,6 @@ from typing import Any
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from gtts import gTTS
 from openai import OpenAI
 import speech_recognition as sr
 import streamlit as st
@@ -171,16 +170,33 @@ def recognize_speech(audio_file: Any) -> str:
 
 
 def generate_speech(text: str) -> io.BytesIO | None:
-    """Chuyển văn bản tiếng Việt sang MP3 bằng gTTS; lỗi trả None để người dùng tiếp tục đọc chữ."""
+    """Chuyển văn bản thành MP3 bằng OpenAI TTS."""
     if not text or not text.strip():
         return None
+
     try:
-        tts = gTTS(text=text, lang="vi")
+        client = get_openai_client()
         audio_buffer = io.BytesIO()
-        tts.write_to_fp(audio_buffer)
+
+        with client.audio.speech.with_streaming_response.create(
+            model="gpt-4o-mini-tts",
+            voice="alloy",
+            input=text.strip(),
+            instructions=(
+                "Speak Vietnamese naturally and clearly. "
+                "Use a friendly, professional tone and moderate speaking speed. "
+                "Pronounce Vietnamese words accurately."
+            ),
+            response_format="mp3",
+        ) as response:
+            for chunk in response.iter_bytes():
+                audio_buffer.write(chunk)
+
         audio_buffer.seek(0)
-        return audio_buffer
-    except Exception:
+        return audio_buffer if audio_buffer.getbuffer().nbytes > 0 else None
+
+    except Exception as e:
+        print(f"OpenAI TTS Error: {e}")
         return None
 
 

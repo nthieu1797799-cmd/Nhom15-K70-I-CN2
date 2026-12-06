@@ -237,7 +237,11 @@ with st.container(border=True):
             st.session_state.feedback_audio = audio_response.getvalue() if audio_response is not None else None
             st.session_state.feedback_audio_turn = latest.get("turn_id")
         if st.session_state.get("feedback_audio") is not None:
-            st.audio(st.session_state.feedback_audio, format="audio/mp3")
+            st.audio(
+                st.session_state.feedback_audio,
+                format="audio/mp3",
+                autoplay=True
+            )
 
 if st.session_state.interview_history:
     st.page_link("app_pages/interview_report.py", label="Xem Báo cáo phỏng vấn →")
