@@ -1,11 +1,17 @@
+"""Điểm khởi chạy: cấu hình giao diện, điều hướng trang và hiển thị tài khoản chung."""
 
 import os
 import subprocess
 import sys
 from pathlib import Path
+from dotenv import load_dotenv
+
+# Giữ cấu hình .env của nhánh Huy; không ghi đè biến môi trường đã có.
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 import streamlit as st
 from streamlit import runtime
+from utils.auth import render_account
 
 
 if __name__ == "__main__" and not runtime.exists():
@@ -24,9 +30,11 @@ if __name__ == "__main__" and not runtime.exists():
 # PAGE CONFIGURATION
 # =================================
 
+icon_path = Path(__file__).resolve().parent / "assets" / "code_icon.svg"
+
 st.set_page_config(
     page_title="Coreach AI",
-    page_icon="🧠",
+    page_icon=str(icon_path) if icon_path.is_file() else ":material/code:",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -36,6 +44,7 @@ st.set_page_config(
 # =================================
 
 def load_css():
+    """Đọc assets/style.css và đưa CSS vào trang Streamlit; hàm tự viết, không trả dữ liệu."""
     css_path = Path(__file__).resolve().parent / "assets" / "style.css"
 
     with open(css_path, "r", encoding="utf-8") as f:
@@ -51,34 +60,38 @@ load_css()
 # =================================
 
 dashboard = st.Page(
-    "pages/dashboard.py",
+    "app_pages/dashboard.py",
     title="Dashboard",
-    icon="🏠",
+    icon=":material/home:",
     default=True
 )
 
 cv_screening = st.Page(
-    "pages/cv_screening.py",
+    "app_pages/cv_screening.py",
     title="CV Screening",
-    icon="📄"
+    icon=":material/description:"
 )
 
 cv_analysis = st.Page(
-    "pages/cv_analysis.py",
+    "app_pages/cv_analysis.py",
     title="CV Analysis",
-    icon="🔍"
+    icon=":material/search:"
 )
 
 mock_interview = st.Page(
-    "pages/mock_interview.py",
+    "app_pages/mock_interview.py",
     title="Mock Interview",
-    icon="🎙️"
+    icon=":material/mic:"
 )
 
 interview_report = st.Page(
-    "pages/interview_report.py",
+    "app_pages/interview_report.py",
     title="Interview Report",
-    icon="📊"
+    icon=":material/assessment:"
+)
+
+analysis_history = st.Page(
+    "app_pages/analysis_history.py", title="Lịch sử phân tích", icon=":material/history:"
 )
 
 # =================================
@@ -91,7 +104,8 @@ current_page = st.navigation(
         cv_screening,
         cv_analysis,
         mock_interview,
-        interview_report
+        interview_report,
+        analysis_history,
     ],
     position="hidden"
 )
@@ -102,27 +116,34 @@ current_page = st.navigation(
 
 with st.sidebar:
 
-    st.title("🧠 Coreach AI")
+    if icon_path.is_file():
+        icon_svg = icon_path.read_text(encoding="utf-8")
+        st.markdown(f'<div class="brand-lockup">{icon_svg}<span>Coreach AI</span></div>', unsafe_allow_html=True)
+    else:
+        st.title(":material/code: Coreach AI")
     st.caption("AI Career Assistant")
 
     st.divider()
 
     st.subheader("WORKSPACE")
 
-    st.page_link(dashboard, label="Dashboard", icon="🏠")
-    st.page_link(cv_screening, label="CV Screening", icon="📄")
-    st.page_link(cv_analysis, label="CV Analysis", icon="🔍")
-    st.page_link(mock_interview, label="Mock Interview", icon="🎙️")
-    st.page_link(interview_report, label="Interview Report", icon="📊")
+    st.page_link(dashboard, label="Dashboard", icon=":material/home:")
+    st.page_link(cv_screening, label="CV Screening", icon=":material/description:")
+    st.page_link(cv_analysis, label="CV Analysis", icon=":material/search:")
+    st.page_link(mock_interview, label="Mock Interview", icon=":material/mic:")
+    st.page_link(interview_report, label="Interview Report", icon=":material/assessment:")
+    st.page_link(analysis_history, label="Lịch sử phân tích", icon=":material/history:")
 
     st.divider()
 
+    # Giữ khu vực SETTINGS và nút Settings theo giao diện nhánh Gia Huy.
     st.subheader("SETTINGS")
+    st.button("Settings", icon=":material/settings:", width="stretch", key="workspace_settings")
 
-    st.button(
-        "⚙️ Settings",
-        use_container_width=True
-    )
+    st.divider()
+
+    st.subheader("Tài khoản")
+    render_account()
 
     st.divider()
 

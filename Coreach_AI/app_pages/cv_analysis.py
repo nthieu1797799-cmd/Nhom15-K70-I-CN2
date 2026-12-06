@@ -1,17 +1,13 @@
+"""Trang xem kết quả phân tích đang có trong phiên và trạng thái lưu lịch sử."""
 
 import streamlit as st
-from pathlib import Path
+from utils.history import render_save_status
+# Thành phần nội bộ: bảng điểm mạnh, điểm cần làm rõ và gợi ý cải thiện.
+from components.cv_feedback import render_cv_feedback
 
-# Load CSS
-css_path = Path(__file__).resolve().parents[1] / "assets" / "style.css"
 
-with open(css_path, "r", encoding="utf-8") as f:
-    st.markdown(
-        f"<style>{f.read()}</style>",
-        unsafe_allow_html=True
-    )
 
-st.title("🔍 CV Analysis")
+st.title(":material/search: CV Analysis")
 st.write("Review your CV evaluation and improvement suggestions.")
 
 st.divider()
@@ -19,10 +15,11 @@ st.divider()
 result = st.session_state.get("match_result")
 if result is None:
     st.info("Analyze a CV on the CV Screening page to see its results.")
-    st.page_link("pages/cv_screening.py", label="Go to CV Screening →")
+    st.page_link("app_pages/cv_screening.py", label="Go to CV Screening →")
     st.stop()
 
 st.metric("Overall Match", f"{result['overall_score']:g}%")
+render_save_status()
 
 status_labels = {
     "matched": "Matched",
@@ -38,3 +35,5 @@ st.table([
     }
     for row in result["criteria"]
 ])
+
+render_cv_feedback(result)

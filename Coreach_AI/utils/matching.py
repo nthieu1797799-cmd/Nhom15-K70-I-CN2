@@ -1,3 +1,4 @@
+"""So khớp từng dòng yêu cầu JD với bằng chứng trong CV, rồi tính điểm theo trạng thái."""
 import json
 import re
 import unicodedata
@@ -12,20 +13,23 @@ SIMPLE_SKILL_PREFIX = r"(?:biết|thành thạo|có kỹ năng|sử dụng|knowl
 
 
 def normalize(text):
+    """Chuẩn hóa Unicode, chữ hoa/thường và khoảng trắng để so sánh các câu nhất quán."""
     return " ".join(unicodedata.normalize("NFC", text).casefold().split())
 
 
 def contains_term(text, term):
+    """Kiểm tra một thuật ngữ có xuất hiện độc lập trong câu bằng biểu thức chính quy; trả True hoặc False."""
     return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text) is not None
 
 
 def split_lines(text):
+    """Tách văn bản thành dòng yêu cầu hoặc bằng chứng; bỏ dấu đầu dòng, dòng trống và dòng trùng."""
     lines = (line.strip(" \t-•*") for line in text.splitlines())
     return list(dict.fromkeys(line for line in lines if line))
 
 
 def match_cv_jd(cv_text, jd_text, model):
-    """Compare each JD line with the evidence available in the CV."""
+    """Nhận cv_text, jd_text và model; trả overall_score cùng criteria theo từng dòng JD dựa trên từ khóa và độ tương đồng câu."""
     requirements = split_lines(jd_text)
     chunks = split_lines(cv_text)
     if not requirements or not chunks:
