@@ -4,6 +4,7 @@ from utils.interview import (
     MAX_QUESTIONS, start_interview, end_interview, next_question,
     recognize_speech, generate_speech,
 )
+from utils.star_evaluator import extract_skill_gaps
 
 if "user_answer" not in st.session_state:
     st.session_state.user_answer = ""
@@ -47,6 +48,9 @@ if job_position == "Other":
 st.divider()
 
 st.subheader("Interview Room")
+skill_gaps = extract_skill_gaps(st.session_state.get("match_result"))
+if skill_gaps:
+    st.caption("Kỹ năng ưu tiên kiểm tra từ CV: " + " · ".join(skill_gaps[:5]))
 done_count = min(len(st.session_state.interview_history), MAX_QUESTIONS)
 st.progress(done_count / MAX_QUESTIONS, text=f"Tiến độ: {done_count}/{MAX_QUESTIONS} câu hỏi")
 
@@ -104,7 +108,8 @@ with st.container(border=True):
             st.caption(f"Điểm STAR câu vừa trả lời: {latest_turn['star']['total_score']:g}/100")
 
         audio_response = generate_speech(latest_feedback)
-        st.audio(audio_response, format="audio/mp3")
+        if audio_response is not None:
+            st.audio(audio_response, format="audio/mp3")
 
     if st.session_state.warning_message:
         st.warning(st.session_state.warning_message)
@@ -120,6 +125,8 @@ for i, item in enumerate(st.session_state.interview_history):
     star = item.get("star")
     label = f"Lượt phỏng vấn {i + 1}" + (f" ({star['total_score']:g}/100)" if star else "")
     with st.expander(label):
+        if item.get("skill_gap"):
+            st.caption(f"Kỹ năng trọng tâm: {item['skill_gap']}")
         st.write("**Câu hỏi của AI:**")
         st.write(item["question"])
 

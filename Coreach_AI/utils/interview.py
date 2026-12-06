@@ -1,5 +1,6 @@
 """Các hàm điều phối phỏng vấn: âm thanh, prompt, gọi API và chấm điểm STAR theo phiên."""
 import io
+import os
 import streamlit as st
 from openai import OpenAI
 import speech_recognition as sr
@@ -8,6 +9,7 @@ from gtts import gTTS
 from utils.star_evaluator import evaluate_star, extract_skill_gaps
 
 MAX_QUESTIONS = 5
+INTERVIEW_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 robot_ear = sr.Recognizer() #Tạo một đối tượng Recognizer để nhận dạng giọng nói
 def recognize_speech(audio_file):
     """Gửi âm thanh đã ghi tới dịch vụ nhận dạng Google để lấy chữ tiếng Việt; không nhận dạng được thì trả chuỗi rỗng."""
@@ -39,21 +41,24 @@ def generate_ai_response(prompt):
     client = get_openai_client()
 
     response = client.responses.create(
-        model="gpt-6-luna",
+        model=INTERVIEW_MODEL,
         input=prompt,
         max_output_tokens=300
     )
     return response.output_text
 
 def generate_speech(text):
-    """Gửi chữ tiếng Việt qua gTTS và trả bộ đệm âm thanh để st.audio phát."""
-    tts = gTTS(text=text, lang="vi")
-
-    audio_buffer = io.BytesIO()
-    tts.write_to_fp(audio_buffer)
-    audio_buffer.seek(0)
-
-    return audio_buffer
+    """Gửi chữ tiếng Việt qua gTTS và trả bộ đệm âm thanh để st.audio phát; lỗi mạng trả None."""
+    if not str(text or "").strip():
+        return None
+    try:
+        tts = gTTS(text=text, lang="vi")
+        audio_buffer = io.BytesIO()
+        tts.write_to_fp(audio_buffer)
+        audio_buffer.seek(0)
+        return audio_buffer
+    except Exception:
+        return None
 
 def grade_turn_star(question, answer, skill_gap):
     """Chấm điểm câu trả lời theo khung STAR; nếu lỗi kết nối API thì trả None và giữ nguyên buổi phỏng vấn."""
@@ -142,6 +147,14 @@ def generate_first_question(job_position, difficulty, skill_gap=""):
 
 def start_interview(job_position, difficulty):
     """Lưu lại lần phỏng vấn cũ (nếu có), sinh câu hỏi đầu tiên và đặt lại trạng thái buổi mới."""
+    gaps = extract_skill_gaps(st.session_state.get("match_result"))
+    first_gap = gaps[0] if gaps else ""
+    try:
+        question = generate_first_question(job_position, difficulty, skill_gap=first_gap)
+    except Exception:
+        st.session_state.warning_message = "Không thể kết nối AI để tạo câu hỏi. Hãy kiểm tra OPENAI_API_KEY và thử lại."
+        return False
+
     prev_turns = st.session_state.get("interview_history", [])
     if prev_turns:
         st.session_state.setdefault("past_interviews", []).append({
@@ -150,16 +163,13 @@ def start_interview(job_position, difficulty):
             "turns": list(prev_turns),
         })
 
-    gaps = extract_skill_gaps(st.session_state.get("match_result"))
-    first_gap = gaps[0] if gaps else ""
-    question = generate_first_question(job_position, difficulty, skill_gap=first_gap)
-
     st.session_state.current_question = question
     st.session_state.interview_job_position = job_position
     st.session_state.interview_difficulty = difficulty
     st.session_state.interview_history = []
     st.session_state.warning_message = ""
     st.session_state.interview_ended = False
+    return True
 
 def end_interview():
     """Đánh dấu buổi phỏng vấn kết thúc và xóa câu hỏi/câu trả lời đang nhập; không ghi MySQL."""
@@ -191,7 +201,12 @@ def next_question(job_position, difficulty):
             is_last=is_last,
         )
 
-        response = generate_ai_response(prompt)
+        try:
+            response = generate_ai_response(prompt)
+        except Exception:
+            st.session_state.warning_message = "Không thể kết nối AI để đánh giá câu trả lời. Câu trả lời của bạn vẫn được giữ nguyên, hãy thử lại."
+            return False
+
         feedback, next_question_text = extract_feedback_and_question(response)
         star_result = grade_turn_star(current_question, user_answer, current_gap)
 
@@ -209,8 +224,10 @@ def next_question(job_position, difficulty):
             st.session_state.current_question = ""
         else:
             st.session_state.current_question = next_question_text
+        return True
     else:
         st.session_state.warning_message = "Bạn hãy trả lời câu hỏi trước nhé!"
+        return False
 
 def retry_ungraded_turns():
     """Chấm lại điểm STAR cho các câu trả lời trong phiên chưa có điểm."""
