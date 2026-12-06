@@ -3,7 +3,8 @@ import streamlit as st
 
 from utils.interview import grade_turn_star, retry_ungraded_turns
 from utils.star_evaluator import (
-    MAX_SCORES, build_star_rows, export_report_markdown, summarize_interview_star,
+    MAX_SCORES, build_star_chart_data, build_star_rows,
+    export_report_json, export_report_markdown, get_score_band, summarize_interview_star,
 )
 
 history = st.session_state.get("interview_history", [])
@@ -15,7 +16,8 @@ st.write("Review your mock interview performance.")
 st.divider()
 
 col1, col2, col3 = st.columns(3)
-col1.metric("Overall Score", f"{summary['overall_score']:g}/100")
+band_label = get_score_band(summary["overall_score"]) if summary["evaluated_turns"] > 0 else None
+col1.metric("Overall Score", f"{summary['overall_score']:g}/100", band_label)
 col2.metric("Communication", f"{summary['communication_score']:g}/100")
 col3.metric("STAR Method", f"{summary['star_score']:g}/100")
 
@@ -37,10 +39,15 @@ if summary["evaluated_turns"] > 0:
     a_col.metric("Action", f"{avg['action']:g}/{MAX_SCORES['action']}")
     r_col.metric("Result", f"{avg['result']:g}/{MAX_SCORES['result']}")
 
+    st.caption("Tỷ lệ hoàn thành trung bình theo từng thành phần STAR (%)")
+    st.bar_chart(build_star_chart_data(avg))
+
     for idx, item in enumerate(history):
         star = item.get("star")
         score_text = f"{star['total_score']:g}/100" if star else "Chưa chấm"
         with st.expander(f"Câu {idx + 1} · Điểm STAR: {score_text}", expanded=(idx == 0)):
+            if item.get("skill_gap"):
+                st.caption(f"Kỹ năng trọng tâm: {item['skill_gap']}")
             st.write("**Câu hỏi:**", item["question"])
             st.write("**Câu trả lời:**", item["answer"])
             if star:
@@ -74,12 +81,23 @@ else:
 
 if summary["evaluated_turns"] > 0:
     job_pos = st.session_state.get("interview_job_position", "Ứng viên")
-    st.download_button(
-        "Tải báo cáo phỏng vấn (.md)",
-        data=export_report_markdown(history, summary, job_pos),
-        file_name="bao_cao_phong_van.md",
-        mime="text/markdown",
-    )
+    dl_col1, dl_col2 = st.columns(2)
+    with dl_col1:
+        st.download_button(
+            "Tải báo cáo phỏng vấn (.md)",
+            data=export_report_markdown(history, summary, job_pos),
+            file_name="bao_cao_phong_van.md",
+            mime="text/markdown",
+            use_container_width=True,
+        )
+    with dl_col2:
+        st.download_button(
+            "Tải báo cáo dữ liệu (.json)",
+            data=export_report_json(history, summary, job_pos),
+            file_name="bao_cao_phong_van.json",
+            mime="application/json",
+            use_container_width=True,
+        )
 
 st.divider()
 

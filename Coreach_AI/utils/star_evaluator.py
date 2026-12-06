@@ -1,4 +1,5 @@
 """Chấm điểm câu trả lời phỏng vấn theo khung STAR và tổng hợp kết quả cho trang báo cáo."""
+import json
 import os
 import re
 
@@ -19,7 +20,11 @@ Quy tắc bắt buộc:
 1. Ở mỗi phần, trích dẫn nguyên văn câu chữ từ câu trả lời vào `evidence` trước khi chấm điểm. Nếu không có bằng chứng thì để `evidence` là chuỗi rỗng và chấm không quá 5 điểm.
 2. Nếu câu trả lời lạc đề, không liên quan câu hỏi hoặc kỹ năng đang kiểm tra thì đặt `is_off_topic = true` và tổng điểm không quá 20.
 3. Viết 2-3 gợi ý ngắn gọn, thực tế vào `feedback` để ứng viên cải thiện câu trả lời.
-4. Viết một câu trả lời mẫu ngắn gọn (4-5 câu theo đúng thứ tự S-T-A-R) vào `sample_answer` dựa trên ý của ứng viên; chỗ nào thiếu số liệu thật thì để ngoặc vuông như `[số liệu cụ thể]`, không tự bịa kinh nghiệm."""
+4. Viết một câu trả lời mẫu ngắn gọn (4-5 câu theo đúng thứ tự S-T-A-R) vào `sample_answer` dựa trên ý của ứng viên; chỗ nào thiếu số liệu thật thì để ngoặc vuông như `[số liệu cụ thể]`, không tự bịa kinh nghiệm.
+
+Ví dụ chuẩn tham khảo:
+- Ví dụ 1 (đạt 92đ - S:18, T:18, A:33, R:23): Ứng viên nêu dự án thương mại điện tử 500.000 đơn trên PostgreSQL chậm >4s (S), vai trò Backend phụ trách kéo API dưới 500ms (T), trực tiếp chạy EXPLAIN ANALYZE, tạo composite index và sửa N+1 query (A), kiểm thử k6 giảm p95 từ 4.2s xuống 210ms và giảm 55% CPU (R).
+- Ví dụ 2 (lan man đạt 35đ - S:10, T:7, A:13, R:5): Ứng viên chỉ nói chung chung web bán vé của nhóm bị lag (S), nhóm muốn web ổn định hơn (T), bên em tìm hiểu RabbitMQ và nếu dự án lớn sẽ dùng Kafka (A - ngôi thứ ba, nói giả định), bỏ lửng không nêu kết quả (R: evidence="", score=5)."""
 
 
 class StarItem(BaseModel):
@@ -218,12 +223,33 @@ def summarize_interview_star(history):
     }
 
 
+def get_score_band(score):
+    """Phân loại mức điểm tổng kết phỏng vấn sang nhãn tiếng Việt dễ đọc."""
+    value = float(score)
+    if value >= 85:
+        return "Xuất sắc"
+    if value >= 70:
+        return "Khá tốt"
+    if value >= 50:
+        return "Trung bình"
+    return "Cần cải thiện"
+
+
+def build_star_chart_data(averages):
+    """Chuyển điểm trung bình S-T-A-R sang tỷ lệ phần trăm hoàn thành để vẽ biểu đồ cột."""
+    averages = averages or {}
+    return {
+        LABELS[key]: round((float(averages.get(key, 0.0)) / MAX_SCORES[key]) * 100, 1)
+        for key in ("situation", "task", "action", "result")
+    }
+
+
 def export_report_markdown(history, summary, job_position="Ứng viên"):
-    """Tạo nội dung báo cáo phỏng vấn định dạng Markdown để người dùng tải về máy."""
+    """Tạo nội dung báo cáo phỏng vấn định dạng Markdown chi tiết để người dùng tải về máy."""
     lines = [
         f"# Báo cáo phỏng vấn - {job_position}",
         "",
-        f"- **Điểm tổng kết:** {summary['overall_score']:g}/100",
+        f"- **Điểm tổng kết:** {summary['overall_score']:g}/100 ({get_score_band(summary['overall_score'])})",
         f"- **Điểm giao tiếp & trình bày:** {summary['communication_score']:g}/100",
         f"- **Điểm phương pháp STAR:** {summary['star_score']:g}/100",
         "",
@@ -237,12 +263,42 @@ def export_report_markdown(history, summary, job_position="Ứng viên"):
             f"- **Câu hỏi:** {item['question']}",
             f"- **Câu trả lời:** {item['answer']}",
             f"- **Nhận xét:** {item['feedback']}",
-            "",
         ])
+        if item.get("skill_gap"):
+            lines.append(f"- **Kỹ năng trọng tâm:** {item['skill_gap']}")
+        if star:
+            if star.get("is_off_topic"):
+                lines.append("- **Cảnh báo:** Câu trả lời bị đánh giá lạc đề (giới hạn tối đa 20/100).")
+            ev = star["evaluation"]
+            lines.extend([
+                "",
+                "| Thành phần | Điểm | Bằng chứng | Nhận xét |",
+                "|---|---|---|---|",
+            ])
+            for key in ("situation", "task", "action", "result"):
+                evidence = (ev[key]["evidence"] or "Chưa nêu rõ").replace("|", "\\|")
+                critique = ev[key]["critique"].replace("|", "\\|")
+                lines.append(
+                    f"| {LABELS[key]} | {ev[key]['score']:g}/{ev[key]['max_score']} | {evidence} | {critique} |"
+                )
+            if star.get("sample_answer"):
+                lines.extend(["", f"**Gợi ý diễn đạt lại theo STAR:** {star['sample_answer']}"])
+        lines.append("")
     if summary.get("suggestions"):
         lines.append("## Kế hoạch cải thiện")
         lines.extend(f"- {tip}" for tip in summary["suggestions"])
     return "\n".join(lines)
+
+
+def export_report_json(history, summary, job_position="Ứng viên"):
+    """Xuất toàn bộ báo cáo phỏng vấn sang chuỗi JSON chuẩn UTF-8 để lưu trữ hoặc tích hợp."""
+    payload = {
+        "job_position": job_position,
+        "score_band": get_score_band(summary["overall_score"]),
+        "summary": summary,
+        "turns": history or [],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
 def summarize_all_interviews(past_interviews, current_history, current_position="Ứng viên"):
