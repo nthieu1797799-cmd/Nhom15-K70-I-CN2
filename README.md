@@ -94,7 +94,8 @@ Nếu đã tạo bảng với cấu trúc khác, `CREATE TABLE IF NOT EXISTS` kh
 
 Các test dùng MySQL/model/OCR giả lập, không xác minh kết nối dịch vụ thật.
 OCR có giới hạn số trang ảnh theo bộ đọc của Huy; cần kiểm tra nội dung xem trước.
-Trang báo cáo phỏng vấn (`interview_report.py`) tổng hợp điểm theo khung STAR (20-20-35-25) từ phiên phỏng vấn hiện tại; lịch sử phỏng vấn còn nằm trong session.
+Trang báo cáo phỏng vấn (`interview_report.py`) tổng hợp điểm theo khung STAR (20-20-35-25) kèm xếp loại, biểu đồ tỷ lệ hoàn thành từng thành phần, câu trả lời mẫu và xuất báo cáo Markdown/JSON từ phiên phỏng vấn hiện tại; lịch sử phỏng vấn còn nằm trong session.
+Phỏng vấn thử (`mock_interview.py`) dùng cấu hình `OPENAI_MODEL` (mặc định `gpt-4o-mini`), ưu tiên hỏi theo kỹ năng còn thiếu từ CV và tự giữ lại câu trả lời nếu mất kết nối API.
 
 ## Quy ước phát triển tiếp
 
