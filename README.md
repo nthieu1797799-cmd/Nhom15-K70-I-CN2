@@ -1,113 +1,136 @@
 # Coreach AI
 
-Hệ thống phân tích CV theo JD và phỏng vấn thử. Giao diện theo nhánh Gia Huy.
+Hệ thống hỗ trợ ứng viên **đối chiếu CV theo mô tả công việc (JD)** và **luyện phỏng vấn thử chấm điểm theo khung STAR** tích hợp Trí tuệ nhân tạo.
 
-## Chạy dự án
+---
 
-Chạy tại thư mục gốc repository:
+## 1. Tính năng & Thành phần AI cốt lõi
+
+1. **Đọc & chuẩn hóa hồ sơ đa định dạng (`PDF`, `DOCX`, `PNG`, `JPG`, `WEBP`):**
+   - Tự động nhận diện định dạng thực tế theo magic bytes và kiểm tra file khóa mật khẩu.
+   - Kết hợp đọc văn bản trực tiếp bằng `PyMuPDF` / `python-docx` với **OpenAI Vision OCR** cho các trang PDF scan hoặc ảnh chụp CV (giới hạn tối đa 4 trang ảnh mỗi tệp để tối ưu chi phí và tốc độ).
+   - Cho phép xem trước và chỉnh sửa văn bản trích xuất trước khi đưa vào phân tích.
+
+2. **Đối chiếu ngữ nghĩa CV – JD (`SentenceTransformers` + Rule-based Matching):**
+   - Mã hóa đa ngôn ngữ Việt – Anh bằng mô hình `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`.
+   - Kết hợp độ tương đồng cosine (ngưỡng `0.55`), từ điển bí danh kỹ năng (`skill_aliases.json`) và bộ lọc từ phủ định để phân loại từng yêu cầu JD thành `Matched` (đáp ứng), `Insufficient evidence` (bằng chứng một phần) hoặc `Not found` (chưa tìm thấy), kèm trích dẫn bằng chứng từ CV và bảng góp ý cải thiện.
+
+3. **Phỏng vấn thử tương tác bằng giọng nói & văn bản (AI Mock Interview):**
+   - Sinh chuỗi tối đa **5 câu hỏi tình huống** theo vị trí ứng tuyển (có sẵn hoặc tự nhập) và cấp độ khó (`Beginner`, `Intermediate`, `Advanced`), tự động ưu tiên xoáy vào các kỹ năng còn thiếu (`missing` / `partial`) rút ra từ bước phân tích CV.
+   - Hỗ trợ thu âm câu trả lời tiếng Việt chuyển thành văn bản (`SpeechRecognition`) và phát âm thanh phản hồi của AI (`gTTS`).
+
+4. **Đánh giá & chấm điểm phỏng vấn theo khung STAR (`20 - 20 - 35 - 25`):**
+   - Chấm điểm định lượng qua **OpenAI Structured Outputs (`Pydantic`)** với `temperature = 0.1`: **Situation (20đ) – Task (20đ) – Action (35đ) – Result (25đ)**.
+   - **Cơ chế chống ảo giác (Evidence-First):** Bắt buộc trích nguyên văn bằng chứng từ câu trả lời trước khi chấm; tự động hạ trần điểm thành phần xuống `<= 5.0` nếu thiếu bằng chứng hoặc trích dẫn không khớp thực tế, giới hạn tổng điểm `<= 20.0` nếu trả lời lạc đề (`is_off_topic`), và tính tổng điểm xác định bằng Python.
+   - Sinh gợi ý câu trả lời mẫu (`sample_answer`), xếp loại năng lực, vẽ biểu đồ tỷ lệ hoàn thành từng thành phần STAR và cho phép tải báo cáo dạng **Markdown (`.md`)** hoặc **JSON (`.json`)**.
+
+---
+
+## 2. Yêu cầu hệ thống & Cài đặt
+
+Yêu cầu **Python 3.11+** trên Windows / macOS / Linux. Thực hiện tại thư mục gốc của repository:
+
+### Bước 1: Tạo môi trường ảo và cài đặt thư viện
 
 ```powershell
+python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r Coreach_AI/requirements.txt
+```
+
+### Bước 2: Cấu hình khóa OpenAI API
+
+Tạo tệp `Coreach_AI/.env` (không commit tệp này lên Git) để bật các chức năng Vision OCR, Phỏng vấn thử và Chấm điểm STAR:
+
+```env
+OPENAI_API_KEY=sk-...
+OPENAI_MODEL=gpt-4o-mini
+```
+
+> **Lưu ý:** Không bắt buộc phải cài đặt MySQL hay Google OAuth để chạy demo. Ở chế độ mặc định (Khách), hệ thống hoạt động đầy đủ mọi chức năng phân tích CV–JD, phỏng vấn thử và xuất báo cáo STAR ngay trong phiên làm việc.
+
+### Bước 3: Khởi chạy ứng dụng
+
+```powershell
 .venv/Scripts/python.exe -m streamlit run Coreach_AI/app.py
 ```
 
-## Cấu trúc và nơi cần sửa
+Mở trình duyệt tại địa chỉ `http://localhost:8501`.
 
-| Vị trí | Trách nhiệm | Khi nào sửa? |
-|---|---|---|
-| `Coreach_AI/app.py` | Khởi động, CSS chung, điều hướng, tài khoản ở sidebar | Thêm trang hoặc sửa menu |
-| `Coreach_AI/app_pages/` | Giao diện từng trang | Đổi bố cục, nhãn, cách hiển thị |
-| `Coreach_AI/components/cv_feedback.py` | Bảng góp ý dùng chung | Đổi cách hiển thị góp ý |
-| `Coreach_AI/utils/cv_reader.py` | Điểm vào duy nhất để đọc CV | Thêm định dạng đầu vào |
-| `Coreach_AI/utils/pdf_reader.py` | Đọc PDF/ảnh và OCR của Huy | Sửa OCR/API đọc ảnh |
-| `Coreach_AI/utils/parser.py` | Đọc DOCX, PDF offline và làm sạch/chia mục chữ | Sửa xử lý văn bản |
-| `Coreach_AI/utils/matching.py`, `scoring.py` | Đối chiếu CV–JD, tính điểm | Đổi thuật toán chấm |
-| `Coreach_AI/utils/feedback.py` | Góp ý theo quy tắc và đầu vào API tương lai | Tích hợp nhận xét bằng API |
-| `Coreach_AI/utils/database.py` | Kết nối và truy vấn MySQL | Sửa lưu/đọc dữ liệu |
-| `Coreach_AI/utils/auth.py` | Đăng nhập OIDC, xác định người dùng | Sửa tài khoản |
-| `Coreach_AI/utils/history.py` | Bản chụp kết quả, lưu và thử lưu lại | Sửa vòng đời kết quả |
-| `Coreach_AI/utils/interview.py` | Prompt, gọi API, âm thanh, điều phối phiên phỏng vấn | Phát triển phỏng vấn |
-| `Coreach_AI/utils/star_evaluator.py` | Chấm điểm câu trả lời theo STAR và tổng hợp báo cáo | Sửa thang điểm hoặc nhận xét STAR |
-| `Coreach_AI/data/` | SQL và từ điển kỹ năng | Đổi cấu trúc bảng/dữ liệu tham khảo |
-| `Coreach_AI/assets/` | CSS và logo | Đổi giao diện chung |
-| `Coreach_AI/tests/` | Kiểm thử tự động | Kiểm tra sau khi sửa chức năng |
+---
 
-Các file `app_pages` chỉ dựng giao diện và gọi hàm. Các hàm chính có docstring
-bằng tiếng Việt ngay dưới `def`. Giữ xử lý dùng lại trong `utils`, tránh sao chép
-truy vấn SQL hoặc code gọi API vào nhiều trang. CSS được nạp tập trung ở `app.py`.
+## 3. Luồng hoạt động chính
 
-## Luồng phân tích
-
+### A. Luồng sàng lọc & phân tích CV theo JD
 ```text
-Upload CV + nhập JD
-  → cv_reader.read_cv()
-  → PDF/ảnh: pdf_reader của Huy; DOCX: parser
-  → xem trước và sửa chữ
-  → matching.match_cv_jd() → scoring.calculate_score()
-  → history.record_analysis() → database.save_analysis() nếu đã đăng nhập
-  → bảng chấm → bảng góp ý
+Tải file CV (PDF / DOCX / Ảnh) + Nhập JD (mỗi dòng một yêu cầu)
+  → utils/cv_reader.py (PyMuPDF / python-docx / OpenAI Vision OCR)
+  → Xem trước & chỉnh sửa văn bản CV trích xuất
+  → utils/matching.py (SentenceTransformer + skill_aliases.json) → utils/scoring.py
+  → utils/history.py → utils/database.py (tự động lưu MySQL nếu đã đăng nhập)
+  → Bảng đối chiếu bằng chứng từng tiêu chí JD → Bảng góp ý cải thiện CV
 ```
 
-Góp ý hiện dựa trên `matched`, `partial`, `missing`; chưa gọi API nhận xét.
-`feedback.build_feedback_input(snapshot)` chuẩn bị CV/JD, điểm và tiêu chí từ
-đúng lần chấm để tích hợp API sau. Không tìm thấy bằng chứng không có nghĩa là
-ứng viên không có kỹ năng. Điểm chấm không phải xác suất được tuyển.
+*Lưu ý diễn giải kết quả:* Trạng thái `Not found` có nghĩa là chưa tìm thấy minh chứng rõ ràng trong văn bản CV hiện tại, không đồng nghĩa ứng viên không có kỹ năng đó. Điểm phù hợp CV–JD dùng để định hướng cải thiện hồ sơ, không phải xác suất trúng tuyển.
 
-## MySQL và tài khoản
-
-Trong Workbench, chạy lần lượt:
-
-1. `Coreach_AI/data/schema.sql` — tạo `users`, `sample_cvs`, `sample_jds`, `analysis_history`.
-2. `Coreach_AI/data/migrate_legacy.sql` — sao chép JD cũ, giữ nguyên bảng cũ.
-3. Tùy chọn `Coreach_AI/data/seed_demo.sql` — thêm CV/JD giả lập.
-
-Sao chép `.streamlit/secrets.toml.example` thành `.streamlit/secrets.toml`, điền
-MySQL và OIDC. Với Google, tạo OAuth client loại Web, đặt redirect URI
-`http://localhost:8501/oauth2callback` ở cả Google và secrets. Tạo cookie secret:
-
-```powershell
-.venv/Scripts/python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+### B. Luồng phỏng vấn thử & báo cáo STAR
+```text
+Chọn vị trí & độ khó (tự động lấy danh sách kỹ năng thiếu từ kết quả CV–JD nếu có)
+  → utils/interview.py sinh câu hỏi tình huống (tối đa 5 câu/phiên)
+  → Ứng viên trả lời bằng giọng nói (SpeechRecognition) hoặc nhập văn bản
+  → AI phản hồi trực tiếp (+ phát giọng đọc tiếng Việt qua gTTS)
+  → utils/star_evaluator.py chấm điểm cấu trúc STAR (20-20-35-25) & kiểm chứng trích dẫn
+  → Trang Interview Report tổng hợp điểm, biểu đồ STAR, câu mẫu gợi ý & xuất .md / .json
 ```
 
-MySQL cũng nhận biến `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`,
-`MYSQL_PASSWORD`; hỗ trợ `COREACH_DB_*` cũ. `MYSQL_*` được ưu tiên.
-`Coreach_AI/.env` chứa cấu hình OCR của Huy: `OPENAI_API_KEY`, `OPENAI_MODEL`.
-Không commit `.env` hoặc `secrets.toml`.
+---
 
-| Bảng | Nội dung |
+## 4. Cấu trúc mã nguồn
+
+| Đường dẫn | Trách nhiệm chính |
 |---|---|
-| `users` | Tài khoản nội bộ ánh xạ từ danh tính OIDC đã xác thực |
-| `sample_cvs`, `sample_jds` | Dataset mẫu dùng tham khảo nội bộ; chưa nối vào thuật toán chấm |
-| `analysis_history` | CV/JD thực tế, điểm, tiêu chí, thời gian và chủ sở hữu |
+| `Coreach_AI/app.py` | Điểm khởi chạy ứng dụng, nạp CSS tập trung, thanh điều hướng và khung tài khoản |
+| `Coreach_AI/app_pages/` | Giao diện 6 trang: `dashboard.py`, `cv_screening.py`, `cv_analysis.py`, `mock_interview.py`, `interview_report.py`, `analysis_history.py` |
+| `Coreach_AI/components/cv_feedback.py` | Thành phần hiển thị bảng điểm mạnh, điểm cần làm rõ và gợi ý cải thiện CV |
+| `Coreach_AI/utils/cv_reader.py` | Điểm vào thống nhất để đọc và tiền xử lý tệp CV tải lên |
+| `Coreach_AI/utils/pdf_reader.py` | Nhận diện định dạng nhị phân, trích xuất chữ PDF và gọi OpenAI Vision OCR cho trang scan/ảnh |
+| `Coreach_AI/utils/parser.py` | Đọc DOCX/PDF cục bộ, làm sạch văn bản và tách các mục trong CV |
+| `Coreach_AI/utils/matching.py`, `scoring.py` | Mã hóa câu bằng `SentenceTransformer`, đối chiếu tiêu chí CV–JD và tính điểm tổng hợp |
+| `Coreach_AI/utils/feedback.py` | Tổng hợp nhận xét cải thiện theo quy tắc và chuẩn bị dữ liệu đầu vào từ bản chụp phân tích |
+| `Coreach_AI/utils/interview.py` | Điều phối phiên phỏng vấn thử, xây dựng prompt, xử lý nhận dạng/tổng hợp giọng nói |
+| `Coreach_AI/utils/star_evaluator.py` | Chấm điểm câu trả lời phỏng vấn theo khung STAR (`20-20-35-25`), kiểm chứng trích dẫn và xuất báo cáo |
+| `Coreach_AI/utils/database.py`, `auth.py`, `history.py` | Kết nối MySQL, xác thực người dùng OIDC và lưu/truy xuất lịch sử phân tích cá nhân |
+| `Coreach_AI/data/` | Từ điển bí danh kỹ năng (`skill_aliases.json`) và các kịch bản khởi tạo MySQL (`schema.sql`, `migrate_legacy.sql`, `seed_demo.sql`) |
+| `Coreach_AI/assets/` | Bộ giao diện `style.css` và biểu tượng hệ thống |
+| `Coreach_AI/tests/` | Bộ kiểm thử đơn vị và kiểm thử giao diện tự động (`unittest` & Streamlit `AppTest`) |
 
-Khách vẫn phân tích được, kết quả chỉ giữ trong phiên. Người đã đăng nhập tự lưu
-lịch sử; lỗi lưu có thể thử lại cùng request_id mà không tạo bản ghi trùng.
-Lịch sử chỉ đọc theo user_id. Database lưu chữ, chưa lưu PDF/DOCX gốc.
-`cv_analyses` cũ không tự gán vào tài khoản vì thiếu chủ sở hữu.
-Nếu đã tạo bảng với cấu trúc khác, `CREATE TABLE IF NOT EXISTS` không tự sửa cấu trúc.
+---
 
-## Kiểm tra sau khi sửa
+## 5. Cấu hình MySQL & Đăng nhập cá nhân (Tùy chọn)
+
+Chỉ cần thiết lập mục này nếu muốn bật tính năng **Đăng nhập OIDC** và lưu bền vững **Lịch sử phân tích CV** theo từng tài khoản:
+
+1. Khởi tạo cơ sở dữ liệu trên MySQL 8.0+ theo thứ tự:
+   - `Coreach_AI/data/schema.sql` — tạo các bảng `users`, `sample_cvs`, `sample_jds`, `analysis_history`.
+   - `Coreach_AI/data/migrate_legacy.sql` *(tùy chọn)* — chuyển đổi dữ liệu cũ nếu có.
+   - `Coreach_AI/data/seed_demo.sql` *(tùy chọn)* — nạp dữ liệu CV/JD mẫu phục vụ thử nghiệm.
+2. Sao chép `.streamlit/secrets.toml.example` thành `.streamlit/secrets.toml` (không commit tệp này) và điền thông tin `[mysql]` cùng `[auth]` (OAuth 2.0 / OIDC Web Client với Redirect URI `http://localhost:8501/oauth2callback`).
+3. Sinh chuỗi `cookie_secret` ngẫu nhiên để điền vào `[auth]`:
+   ```powershell
+   .venv/Scripts/python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+   ```
+   *(Ngoài `secrets.toml`, kết nối MySQL cũng hỗ trợ đọc qua các biến môi trường `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`).*
+
+---
+
+## 6. Kiểm thử tự động & Quy ước phát triển
+
+Chạy bộ kiểm thử tự động từ thư mục gốc repository (sử dụng mock cho MySQL, OCR và LLM nên không tiêu tốn quota API thật):
 
 ```powershell
 .venv/Scripts/python.exe -m unittest discover -s Coreach_AI/tests -v
 ```
 
-Các test dùng MySQL/model/OCR giả lập, không xác minh kết nối dịch vụ thật.
-OCR có giới hạn số trang ảnh theo bộ đọc của Huy; cần kiểm tra nội dung xem trước.
-Trang báo cáo phỏng vấn (`interview_report.py`) tổng hợp điểm theo khung STAR (20-20-35-25) kèm xếp loại, biểu đồ tỷ lệ hoàn thành từng thành phần, câu trả lời mẫu và xuất báo cáo Markdown/JSON từ phiên phỏng vấn hiện tại; lịch sử phỏng vấn còn nằm trong session.
-Phỏng vấn thử (`mock_interview.py`) dùng cấu hình `OPENAI_MODEL` (mặc định `gpt-4o-mini`), ưu tiên hỏi theo kỹ năng còn thiếu từ CV và tự giữ lại câu trả lời nếu mất kết nối API.
-
-## Quy ước phát triển tiếp
-
-- Đổi giao diện: sửa `app_pages` hoặc `components`.
-- Đổi thuật toán: sửa `matching`, `scoring`, `feedback`.
-- Đổi API phỏng vấn: sửa `interview`; API đọc ảnh: sửa `pdf_reader`.
-- Đổi dữ liệu: sửa `database` và thêm script migration tương ứng.
-- Sau khi sửa: chạy test, xem diff, commit trước khi chuyển nhánh.
-
-`import streamlit as st` là thư viện bên ngoài; `from utils.database import
-save_analysis` là hàm nội bộ. `def` khai báo hàm, `class` khai báo lớp.
-`st.session_state` là dữ liệu tạm của phiên; MySQL lưu bền vững.
-`execute` gửi SQL; `commit` chốt giao dịch, `rollback` hủy phần chưa chốt.
-
-Bản sao trước các lần khôi phục/lược bỏ ở `.recovery/`; stash gốc vẫn giữ nguyên.
+**Quy ước đóng góp mã nguồn:**
+- Các tệp trong `Coreach_AI/app_pages/` chỉ đảm nhiệm dựng giao diện và gọi hàm xử lý; toàn bộ nghiệp vụ, truy vấn dữ liệu và lời gọi API đặt tại `Coreach_AI/utils/`.
+- Không lưu khóa bí mật hoặc cấu hình cá nhân (`.env`, `.streamlit/secrets.toml`) vào Git.
+- Luôn chạy kiểm thử tự động và rà soát `git diff` trước khi tạo commit hoặc gộp nhánh.
