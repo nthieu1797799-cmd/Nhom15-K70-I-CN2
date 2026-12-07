@@ -230,7 +230,7 @@ with tab_eval:
     else:
         st.info("Không có tiêu chí nào khớp bộ lọc đang chọn.")
 
-    st.subheader("Chi tiết bằng chứng & điều kiện con")
+    st.subheader("Chi tiết bằng chứng & điều kiện")
     for row in filtered:
         label = f"[{row.get('requirement_id')}] {row.get('requirement')} — {STATUS_LABELS_VI.get(row.get('status', ''), '')}"
         with st.expander(label):
@@ -251,7 +251,7 @@ with tab_eval:
                     if ev:
                         st.caption(f"[{eid}] ({ev.get('section', '')}) {ev.get('quote', '')}")
             if row.get("component_checks"):
-                st.write("**Các điều kiện con (AND/OR):**")
+                st.write("**Các điều kiện (AND/OR):**")
                 for child in row["component_checks"]:
                     st.write(
                         f"- {child.get('label')}: **{STATUS_LABELS_VI.get(child.get('status', ''), child.get('status'))}** "

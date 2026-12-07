@@ -78,7 +78,6 @@ if interview_sessions > 0:
 st.divider()
 
 st.subheader("Bắt đầu nhanh")
-st.write("Chọn bước làm việc trong phiên hiện tại (ứng dụng không lưu lịch sử bền vững sau khi đóng tab).")
 
 col_left, col_right = st.columns(2)
 with col_left:

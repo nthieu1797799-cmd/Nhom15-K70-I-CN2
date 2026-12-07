@@ -104,9 +104,7 @@ def extract_text_with_metadata(
             text = _transcribe([(mime, file_bytes)], timeout_seconds=timeout_seconds)
         else:
             text = _transcribe([(mime, file_bytes)], timeout_seconds=timeout_seconds, doc_role=doc_role)
-        warnings = [
-            "Ảnh đã được gửi tới dịch vụ OCR ngoài để đọc chữ. Kiểm tra lại nội dung và PII trước khi phân tích."
-        ]
+        warnings: list[str] = []
         if not text.strip():
             warnings.append("Chưa trích xuất được chữ từ ảnh. Vui lòng bổ sung nội dung vào ô xem trước.")
         return {

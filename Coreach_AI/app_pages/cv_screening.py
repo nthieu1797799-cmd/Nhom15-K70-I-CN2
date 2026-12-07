@@ -85,14 +85,6 @@ st.session_state.setdefault("jd_input_mode", "Dán chữ")
 st.session_state.setdefault("auto_smart_filter_enabled", True)
 
 st.title(":material/description: Nhập & Xác nhận CV/JD")
-st.write("Bước 1: Nhập và kiểm tra văn bản CV/JD. Bước 2: Xác nhận cấu trúc điều kiện trước khi chấm điểm.")
-
-st.info(
-    "Ảnh CV, ảnh/poster JD hoặc trang PDF scan (tối đa 4 trang) có thể được gửi tới dịch vụ OCR ngoài để đọc chữ. "
-    "Khi chạy lọc thông minh bằng AI (gpt-6-luna), thông tin định danh cá nhân (PII) trên văn bản CV được tự động che trước khi gửi. "
-    "Dữ liệu chỉ giữ tạm trong phiên và không lưu vào thư viện mẫu.",
-    title="Thông báo xử lý dữ liệu & riêng tư",
-)
 
 st.divider()
 
@@ -297,7 +289,7 @@ if inputs_valid:
 draft = st.session_state.get("parsed_draft") if inputs_valid else None
 
 st.divider()
-st.subheader("Bước 2: Lọc thông minh & Xác nhận dữ liệu có cấu trúc")
+st.subheader("Lọc thông minh & Xác nhận dữ liệu có cấu trúc")
 
 edited_reqs_df: pd.DataFrame | None = None
 confirm_blocked_reason: str | None = None
@@ -313,9 +305,9 @@ else:
     )
 
     auto_ai_on = st.checkbox(
-        f"Tự động lọc thông minh bằng AI ({active_filter_model}) khi tải ảnh/poster CV hoặc JD",
+        "Tự động lọc thông minh khi tải ảnh/poster CV hoặc JD",
         key="auto_smart_filter_enabled",
-        help="Khi bật, hệ thống tự động gọi AI tách tiêu chí cần thiết và lọc bỏ nhiễu ngay sau khi OCR ảnh.",
+        help="Khi bật, hệ thống tự động tách tiêu chí cần thiết và lọc bỏ nhiễu ngay sau khi đọc ảnh.",
     )
     cv_ocr_used = bool((st.session_state.get("cv_parsed") or {}).get("ocr_used")) if cv_mode == "Tải file" else False
     jd_ocr_used = bool((st.session_state.get("jd_parsed_file") or {}).get("ocr_used")) if jd_mode == "Tải file" else False
@@ -330,14 +322,14 @@ else:
     flt_col1, flt_col2 = st.columns([2.2, 1.0])
     with flt_col1:
         manual_trigger = st.button(
-            f"Lọc thông minh Cần thiết / Không cần thiết bằng AI ({active_filter_model})",
+            "Lọc thông minh",
             key="run_smart_filter",
             width="stretch",
             help="Tách rõ tiêu chí cần đối chiếu và lọc bỏ khẩu hiệu marketing, chính sách học viên, PII hoặc thành tích phong trào không liên quan.",
         )
 
     if should_auto_run or manual_trigger:
-        with st.spinner(f"Đang lọc CV & JD bằng {active_filter_model}..."):
+        with st.spinner("Đang lọc thông minh CV & JD..."):
             smart_res = filter_cv_and_jd_with_llm(cleaned_cv, cleaned_jd, model=active_filter_model)
         st.session_state["smart_filter_result"] = smart_res
         st.session_state["smart_filter_hash"] = draft_hash
@@ -383,8 +375,7 @@ else:
             doc_label = JD_DOC_TYPE_LABELS.get(active_smart_filter.get("jd_doc_type", ""), "JD")
             role_note = f" · Vai trò nhận diện: **{active_smart_filter['inferred_role']}**" if active_smart_filter.get("inferred_role") else ""
             st.success(
-                f"Đã lọc thông minh bằng **{active_smart_filter.get('model', active_filter_model)}** · "
-                f"Phân loại JD: **{doc_label}**{role_note}"
+                f"Đã lọc thông minh · Phân loại JD: **{doc_label}**{role_note}"
             )
         if active_smart_filter.get("jd_warning"):
             st.warning(active_smart_filter["jd_warning"])

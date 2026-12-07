@@ -12,7 +12,6 @@ from components.audio_player import play_audio
 
 from utils.interview import (
     MAX_QUESTIONS,
-    POSITION_VALIDATION_MODEL,
     RUBRIC_LABELS_VI,
     end_interview,
     generate_speech,
@@ -148,7 +147,7 @@ if job_position in {"Khác", "Other"}:
         placeholder="VD: Backend Developer Intern",
         key="custom_interview_position",
         max_chars=120,
-        help=f"Hệ thống tự động kiểm tra tính hợp lệ của vị trí bằng OpenAI ({POSITION_VALIDATION_MODEL}) ngay sau khi bạn nhập.",
+        help="Hệ thống tự động kiểm tra tính hợp lệ của vị trí ngay sau khi bạn nhập.",
     )
     cleaned_custom_pos = custom_pos.strip()
     if not custom_pos:
@@ -163,7 +162,7 @@ if job_position in {"Khác", "Other"}:
         st.error("Vị trí ứng tuyển không hợp lệ: không được chỉ chứa khoảng trắng.")
     else:
         if st.session_state.get("custom_position_checked_text") != cleaned_custom_pos:
-            with st.spinner(f"Đang kiểm tra vị trí ứng tuyển bằng AI ({POSITION_VALIDATION_MODEL})..."):
+            with st.spinner("Đang kiểm tra vị trí ứng tuyển..."):
                 validation = validate_custom_job_position(cleaned_custom_pos)
             st.session_state["custom_position_checked_text"] = cleaned_custom_pos
             st.session_state["custom_position_validation"] = validation
