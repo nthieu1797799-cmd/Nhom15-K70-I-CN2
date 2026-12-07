@@ -248,7 +248,22 @@
     },
     "Tiếng Anh": {
       "category": "skills",
-      "aliases": ["Tiếng Anh", "English", "IELTS", "TOEIC"],
+      "aliases": ["Tiếng Anh", "Môn Anh", "English", "IELTS", "TOEIC"],
+      "related_to": []
+    },
+    "Toán học": {
+      "category": "skills",
+      "aliases": ["Toán học", "Môn Toán", "Mathematics"],
+      "related_to": []
+    },
+    "Vật lý": {
+      "category": "skills",
+      "aliases": ["Vật lý", "Vật lí", "Môn Lý", "Physics"],
+      "related_to": []
+    },
+    "Hóa học": {
+      "category": "skills",
+      "aliases": ["Hóa học", "Hoá học", "Môn Hóa", "Môn Hoá", "Chemistry"],
       "related_to": []
     }
   },
@@ -268,7 +283,9 @@
     "Kế toán": ["Kế toán", "Accountant", "Kiểm toán", "Auditor"],
     "Kinh doanh/Sales": ["Sales", "Nhân viên kinh doanh", "Business Development", "Account Executive"],
     "Marketing": ["Marketing", "Digital Marketing", "Content Marketing", "Performance Marketing"],
-    "Nhân sự/HR": ["HR", "Nhân sự", "Recruiter", "Talent Acquisition", "Tuyển dụng"]
+    "Nhân sự/HR": ["HR", "Nhân sự", "Recruiter", "Talent Acquisition", "Tuyển dụng"],
+    "Gia sư": ["Gia sư", "Gia sư online", "Tutor"],
+    "Trợ giảng": ["Trợ giảng", "Teaching Assistant"]
   },
   "education_levels": {
     "bachelor": {

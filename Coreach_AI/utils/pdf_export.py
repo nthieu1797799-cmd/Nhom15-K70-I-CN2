@@ -1,12 +1,23 @@
 """Xuất báo cáo PDF tiếng Việt ngay trong bộ nhớ từ đúng snapshot kết quả (E-07: FR-35, AT-18)."""
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import unicodedata
 from typing import Any
 
 import pymupdf
 
-from utils.policy import STATUS_LABELS_VI
+from utils.policy import GROUP_LABELS_VI, PRIORITY_LABELS_VI, STATUS_LABELS_VI
+
+
+def _fmt_vn_time(iso_str: str) -> str:
+    if not iso_str:
+        return ""
+    try:
+        dt = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+        return dt.astimezone(timezone(timedelta(hours=7))).strftime("%d/%m/%Y %H:%M:%S (GMT+7)")
+    except Exception:
+        return iso_str
 
 FONT_CANDIDATES = [
     Path("C:/Windows/Fonts/arial.ttf"),
@@ -45,7 +56,7 @@ def export_analysis_pdf(
 
     lines: list[str] = []
     lines.append("COREACH AI - BÁO CÁO ĐÁNH GIÁ ĐỘ PHÙ HỢP CV")
-    lines.append(f"Thời điểm phân tích: {report.get('analyzed_at', '')}")
+    lines.append(f"Thời điểm phân tích: {_fmt_vn_time(report.get('analyzed_at', ''))}")
     lines.append(f"Mã yêu cầu: {report.get('request_id', '')}")
     lines.append(f"Mã đầu vào (hash): {report.get('input_hash', '')[:16]}")
     lines.append(
@@ -65,7 +76,13 @@ def export_analysis_pdf(
     lines.append("1. TÓM TẮT ĐIỂM SỐ")
     lines.append(f"- Điểm tổng thể: {overall_str}")
     lines.append(f"- Độ phủ dữ liệu (Coverage): {float(scores.get('coverage', 0)):.1f}%")
-    lines.append(f"- Điều kiện bắt buộc: {mandatory.get('mandatory_gate', 'not_applicable')}")
+    gate_vi = {
+        "pass": "Đạt",
+        "fail": "Chưa đạt",
+        "pending": "Chờ làm rõ",
+        "not_applicable": "Không áp dụng",
+    }.get(mandatory.get("mandatory_gate", "not_applicable"), mandatory.get("mandatory_gate", "not_applicable"))
+    lines.append(f"- Điều kiện bắt buộc: {gate_vi}")
     lines.append(
         f"- Trạng thái báo cáo: {report.get('report_status', '')} | "
         f"Retrieval: {report.get('retrieval_status', '')} | Advisor: {report.get('advisor_status', '')}"
@@ -92,8 +109,10 @@ def export_analysis_pdf(
     lines.append("3. CHI TIẾT TỪNG YÊU CẦU & BẰNG CHỨNG")
     for c in report.get("criteria", []):
         st_vi = STATUS_LABELS_VI.get(c.get("status", ""), c.get("status", ""))
+        prio_vi = PRIORITY_LABELS_VI.get(c.get("priority", ""), c.get("priority", ""))
+        grp_vi = GROUP_LABELS_VI.get(c.get("group", ""), c.get("group", ""))
         lines.append(
-            f"- [{c.get('requirement_id')}] ({c.get('priority')}, {c.get('group')}) "
+            f"- [{c.get('requirement_id')}] ({prio_vi}, {grp_vi}) "
             f"{c.get('requirement')} => {st_vi}"
         )
         lines.append(f"  Lý do ({c.get('reason_code', '')}): {c.get('explanation', '')}")

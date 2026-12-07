@@ -34,8 +34,11 @@ from utils.policy import (
     INDEX_VERSION,
     PRIORITY_WEIGHTS,
     RELATED_THRESHOLD,
+    STATUS_LABELS_VI,
     STATUS_VALUES,
 )
+from utils.relevance_features import has_domain_bridge
+from utils.relevance_model import evaluate_semantic_pair_calibrated
 from utils.scoring import score_criteria
 
 DEGREE_LABELS = {
@@ -147,6 +150,32 @@ def _lexical_best_match(query_text: str, cv_evidences: list[Evidence]) -> tuple[
     return best_ev, best_ratio, best_hits, len(req_tokens)
 
 
+def _semantic_ranked_matches(
+    query_text: str,
+    cv_evidences: list[Evidence],
+    model: Any,
+    *,
+    cv_vector_cache: dict[str, Any] | None = None,
+) -> list[tuple[Evidence, float]]:
+    """Tính độ tương đồng cosine cho toàn bộ bằng chứng CV và sắp giảm dần."""
+    if model is None or not cv_evidences:
+        return []
+    if cv_vector_cache is not None and all(ev.evidence_id in cv_vector_cache for ev in cv_evidences):
+        import numpy as np
+
+        q_vec = model.encode([query_text], normalize_embeddings=True)[0]
+        ev_mat = np.asarray([cv_vector_cache[ev.evidence_id] for ev in cv_evidences])
+        sims = q_vec @ ev_mat.T
+    else:
+        texts = [ev.quote for ev in cv_evidences]
+        vectors = model.encode([query_text, *texts], normalize_embeddings=True)
+        sims = vectors[0] @ vectors[1:].T
+
+    ranked = [(cv_evidences[idx], round(float(sims[idx]), 3)) for idx in range(len(cv_evidences))]
+    ranked.sort(key=lambda item: item[1], reverse=True)
+    return ranked
+
+
 def _semantic_best_match(
     query_text: str,
     cv_evidences: list[Evidence],
@@ -155,22 +184,8 @@ def _semantic_best_match(
     cv_vector_cache: dict[str, Any] | None = None,
 ) -> tuple[Evidence | None, float]:
     """Tìm ứng viên bằng chứng bằng SentenceTransformer; tái dùng vector CV đã mã hóa theo lô."""
-    if model is None or not cv_evidences:
-        return None, 0.0
-    if cv_vector_cache is not None and all(ev.evidence_id in cv_vector_cache for ev in cv_evidences):
-        import numpy as np
-
-        q_vec = model.encode([query_text], normalize_embeddings=True)[0]
-        ev_mat = np.asarray([cv_vector_cache[ev.evidence_id] for ev in cv_evidences])
-        sims = q_vec @ ev_mat.T
-        best_idx = int(sims.argmax())
-        return cv_evidences[best_idx], round(float(sims[best_idx]), 3)
-
-    texts = [ev.quote for ev in cv_evidences]
-    vectors = model.encode([query_text, *texts], normalize_embeddings=True)
-    sims = vectors[0] @ vectors[1:].T
-    best_idx = int(sims.argmax())
-    return cv_evidences[best_idx], round(float(sims[best_idx]), 3)
+    ranked = _semantic_ranked_matches(query_text, cv_evidences, model, cv_vector_cache=cv_vector_cache)
+    return ranked[0] if ranked else (None, 0.0)
 
 
 def _employment_intervals_for_target(
@@ -885,6 +900,24 @@ def _evaluate_leaf(
                 "similarity": 1.0,
             }
 
+    # 5a. Kiểm tra cầu nối miền xác thực (vd lớp 1-12 <-> kinh nghiệm dạy THCS/THPT; lịch linh hoạt <-> linh hoạt).
+    sec_priority = {"experience": 4, "projects": 3, "education": 2, "skills": 2, "awards": 1, "certifications": 1}
+    bridge_hits = [ev for ev in positive_cv_evs if has_domain_bridge(req.raw_text, ev.quote)]
+    if bridge_hits:
+        bridge_hits.sort(key=lambda ev: (sec_priority.get(ev.section, 0), len(ev.quote)), reverse=True)
+        top_bridge = bridge_hits[0]
+        return {
+            "status": "partial",
+            "evidence_ids": [top_bridge.evidence_id],
+            "evidence": top_bridge.quote,
+            "reason_code": "PARTIAL_DOMAIN_EQUIVALENCE",
+            "explanation": (
+                f"CV có bằng chứng liên quan trực tiếp theo ngữ cảnh chuyên môn ('{top_bridge.quote}'); "
+                "cần đối chiếu phạm vi cụ thể theo yêu cầu JD."
+            ),
+            "similarity": None,
+        }
+
     lex_ev, lex_ratio, lex_hits, req_tok_count = _lexical_best_match(req.raw_text, positive_cv_evs)
     if lex_ev is not None:
         if (lex_hits >= 2 and lex_ratio >= 0.85) or (req_tok_count == 1 and lex_hits == 1 and len(_content_tokens(req.raw_text)[0]) >= 4):
@@ -908,20 +941,31 @@ def _evaluate_leaf(
                 "similarity": round(lex_ratio, 3),
             }
 
-    best_ev, sim = _semantic_best_match(
+    ranked_sem = _semantic_ranked_matches(
         req.raw_text, positive_cv_evs, model, cv_vector_cache=cv_vector_cache
     )
-    if best_ev is not None and sim >= RELATED_THRESHOLD:
-        return {
-            "status": "partial",
-            "evidence_ids": [best_ev.evidence_id],
-            "evidence": best_ev.quote,
-            "reason_code": "PARTIAL_SEMANTIC_CANDIDATE",
-            "explanation": (
-                f"Có đoạn liên quan về ngữ nghĩa (cosine={sim:.2f}), cần người dùng đối chiếu mức độ đáp ứng."
-            ),
-            "similarity": sim,
-        }
+    best_ev: Evidence | None = ranked_sem[0][0] if ranked_sem else None
+    sim: float = ranked_sem[0][1] if ranked_sem else 0.0
+    for cand_ev, cand_sim in ranked_sem[:5]:
+        accepted, cal_prob = evaluate_semantic_pair_calibrated(
+            req.raw_text,
+            cand_ev.quote,
+            cand_ev.section,
+            cand_sim,
+            base_threshold=RELATED_THRESHOLD,
+        )
+        if accepted:
+            return {
+                "status": "partial",
+                "evidence_ids": [cand_ev.evidence_id],
+                "evidence": cand_ev.quote,
+                "reason_code": "PARTIAL_SEMANTIC_CANDIDATE",
+                "explanation": (
+                    f"Có đoạn liên quan về ngữ nghĩa đã qua bộ hiệu chỉnh ML "
+                    f"(cosine={cand_sim:.2f}, độ tin cậy={cal_prob:.0%}), cần người dùng đối chiếu mức độ đáp ứng."
+                ),
+                "similarity": cand_sim,
+            }
 
     if extraction_incomplete:
         return {
@@ -982,12 +1026,16 @@ def evaluate_requirement(
             else _resolve_or_group(child_statuses)
         )
         quotes = " | ".join(ev_map[eid].quote for eid in agg_ev_ids if eid in ev_map)
-        summary_parts = [f"{c['label']}: {c['status']}" for c in child_checks]
+        summary_parts = [
+            f"{c['label']}: {STATUS_LABELS_VI.get(c['status'], c['status'])}"
+            for c in child_checks
+        ]
         reason_code = (
             f"GROUP_{req.logic_group.upper()}_{group_status.upper()}"
         )
+        group_vi = STATUS_LABELS_VI.get(group_status, group_status)
         explanation = (
-            f"Nhóm {req.logic_group.upper()} ({', '.join(summary_parts)}) → kết luận {group_status}."
+            f"Nhóm {req.logic_group.upper()} ({', '.join(summary_parts)}) → kết luận {group_vi}."
         )
         return CriterionResult(
             requirement_id=req.requirement_id,

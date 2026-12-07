@@ -48,9 +48,23 @@ def macro_f1(y_true: list[str], y_pred: list[str], labels: list[str]) -> float:
     return round(sum(f1s) / len(f1s), 4) if f1s else 0.0
 
 
-def run_benchmark() -> dict:
+def run_benchmark(*, with_semantic: bool = False) -> dict:
     pairs = json.loads((APP_ROOT / "data" / "eval" / "labeled_pairs.json").read_text(encoding="utf-8"))
     queries = json.loads((APP_ROOT / "data" / "eval" / "retrieval_queries.json").read_text(encoding="utf-8"))
+
+    sem_model = None
+    if with_semantic:
+        import os
+        from utils.policy import EMBEDDING_MODEL_NAME
+
+        os.environ.setdefault("HF_HOME", str(APP_ROOT.parent / ".cache" / "huggingface"))
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        from sentence_transformers import SentenceTransformer
+
+        try:
+            sem_model = SentenceTransformer(EMBEDDING_MODEL_NAME, local_files_only=True)
+        except Exception:
+            sem_model = SentenceTransformer(EMBEDDING_MODEL_NAME)
 
     y_true: list[str] = []
     y_pred_a: list[str] = []
@@ -80,6 +94,7 @@ def run_benchmark() -> dict:
         report = evaluate_cv_jd(
             cv_text,
             jd_text,
+            model=sem_model,
             cv_profile=cv_profile,
             jd_requirements=jd_parsed["requirements"],
             jd_evidences=jd_parsed["evidences"],
@@ -251,7 +266,12 @@ def run_benchmark() -> dict:
 
 
 if __name__ == "__main__":
-    summary = run_benchmark()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--with-semantic", action="store_true", help="Chạy benchmark kèm SentenceTransformer MiniLM thật.")
+    args = parser.parse_args()
+    summary = run_benchmark(with_semantic=args.with_semantic)
     # Chuyển tuple keys của confusion matrix sang string để in JSON sạch.
     for key in ("baseline_a_confusion", "baseline_b_confusion"):
         summary["matching"][key] = {f"{k[0]}->{k[1]}": v for k, v in summary["matching"][key].items()}

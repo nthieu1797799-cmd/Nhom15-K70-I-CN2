@@ -10,14 +10,11 @@ from utils.policy import (
 )
 
 
-def read_cv(filename: str, data: bytes) -> ParsedDocument:
-    """Đọc CV từ PDF, DOCX hoặc ảnh; kiểm tra giới hạn 5 MB và trả đầy đủ trạng thái trích xuất."""
-    extension = validate_file_input(filename, data, SUPPORTED_CV_EXTENSIONS)
-    if extension == ".docx":
-        return parse_document(filename, data)
-
+def _read_pdf_or_image(filename: str, data: bytes, extension: str, *, doc_role: str) -> ParsedDocument:
+    """Đọc PDF hoặc ảnh qua bộ đọc chung; hỗ trợ cả CV lẫn ảnh/poster JD."""
     import utils.pdf_reader as pdf_reader
 
+    label = "JD" if doc_role == "jd" else "CV"
     original_extract = getattr(pdf_reader, "_ORIGINAL_EXTRACT_TEXT", None)
     try:
         # Nếu test patch utils.pdf_reader.extract_text thì gọi đúng hàm đã patch.
@@ -34,7 +31,7 @@ def read_cv(filename: str, data: bytes) -> ParsedDocument:
                 "source_mode": "file",
                 "raw_text": raw_text,
                 "text": text,
-                "sections": split_sections(text),
+                "sections": split_sections(text) if doc_role == "cv" else {},
                 "warnings": warnings,
                 "pages_total": 1,
                 "pages_read": [] if extension != ".pdf" else ([1] if text else []),
@@ -44,14 +41,17 @@ def read_cv(filename: str, data: bytes) -> ParsedDocument:
                 "extraction_incomplete": not bool(text),
             }
 
-        meta_result = pdf_reader.extract_text_with_metadata(data, filename)
+        if doc_role == "cv":
+            meta_result = pdf_reader.extract_text_with_metadata(data, filename)
+        else:
+            meta_result = pdf_reader.extract_text_with_metadata(data, filename, doc_role=doc_role)
     except pdf_reader.PasswordProtectedError as exc:
         raise ParseError("Upload a PDF without password protection.", error_code=ERROR_PARSE_FAILED) from exc
     except ValueError as exc:
         raise ParseError(str(exc), error_code=ERROR_PARSE_FAILED) from exc
     except Exception as exc:
         raise ParseError(
-            "Không đọc được CV. Nếu là ảnh/PDF scan, kiểm tra cấu hình OCR trong .env hoặc dán nội dung trực tiếp.",
+            f"Không đọc được {label}. Nếu là ảnh/PDF scan, kiểm tra cấu hình OCR trong .env hoặc dán nội dung trực tiếp.",
             error_code=ERROR_PARSE_FAILED,
         ) from exc
 
@@ -68,7 +68,7 @@ def read_cv(filename: str, data: bytes) -> ParsedDocument:
         "source_mode": "file",
         "raw_text": raw_text,
         "text": text,
-        "sections": split_sections(text),
+        "sections": split_sections(text) if doc_role == "cv" else {},
         "warnings": warnings,
         "pages_total": meta_result.get("pages_total", 1),
         "pages_read": meta_result.get("pages_read", []),
@@ -79,10 +79,20 @@ def read_cv(filename: str, data: bytes) -> ParsedDocument:
     }
 
 
+def read_cv(filename: str, data: bytes) -> ParsedDocument:
+    """Đọc CV từ PDF, DOCX hoặc ảnh; kiểm tra giới hạn 5 MB và trả đầy đủ trạng thái trích xuất."""
+    extension = validate_file_input(filename, data, SUPPORTED_CV_EXTENSIONS)
+    if extension == ".docx":
+        return parse_document(filename, data)
+    return _read_pdf_or_image(filename, data, extension, doc_role="cv")
+
+
 def read_jd(filename: str, data: bytes) -> ParsedDocument:
-    """Đọc JD từ file PDF hoặc DOCX bằng đường đọc chung với parser (FR-02)."""
-    validate_file_input(filename, data, SUPPORTED_JD_EXTENSIONS)
-    return parse_document(filename, data)
+    """Đọc JD từ file PDF, DOCX hoặc ảnh/poster tuyển dụng (FR-02)."""
+    extension = validate_file_input(filename, data, SUPPORTED_JD_EXTENSIONS)
+    if extension == ".docx":
+        return parse_document(filename, data)
+    return _read_pdf_or_image(filename, data, extension, doc_role="jd")
 
 
 def read_pasted_text(text: str, *, doc_type: str = "cv") -> ParsedDocument:

@@ -1,0 +1,101 @@
+{
+  "version": "2.0.0",
+  "trained_at_utc": "2026-12-07T15:21:16+00:00",
+  "model_path": "D:\\Nhom15-K70-I-CN2-1\\Coreach_AI\\data\\models\\relevance_models.joblib",
+  "thresholds": {
+    "jd_noise_prob_threshold": 0.72,
+    "cv_noise_prob_threshold": 0.75,
+    "semantic_match_prob_threshold": 0.62
+  },
+  "metrics": {
+    "jd_relevance": {
+      "name": "jd_relevance_clf",
+      "total_samples": 3633,
+      "positive_samples": 2048,
+      "negative_samples": 1585,
+      "holdout_f1": 0.9695,
+      "holdout_precision": 0.9707,
+      "holdout_recall": 0.9683,
+      "cv5_f1_mean": 0.9724,
+      "cv5_f1_std": 0.0029,
+      "holdout_report": {
+        "0": {
+          "precision": 0.9591194968553459,
+          "recall": 0.9621451104100947,
+          "f1-score": 0.9606299212598425,
+          "support": 317.0
+        },
+        "1": {
+          "precision": 0.9706601466992665,
+          "recall": 0.9682926829268292,
+          "f1-score": 0.9694749694749695,
+          "support": 410.0
+        },
+        "accuracy": 0.9656121045392022,
+        "macro avg": {
+          "precision": 0.9648898217773062,
+          "recall": 0.965218896668462,
+          "f1-score": 0.965052445367406,
+          "support": 727.0
+        },
+        "weighted avg": {
+          "precision": 0.9656279788856175,
+          "recall": 0.9656121045392022,
+          "f1-score": 0.9656181877910696,
+          "support": 727.0
+        }
+      }
+    },
+    "cv_relevance": {
+      "name": "cv_relevance_clf",
+      "total_samples": 1425,
+      "positive_samples": 1035,
+      "negative_samples": 390,
+      "holdout_f1": 0.9783,
+      "holdout_precision": 0.976,
+      "holdout_recall": 0.9807,
+      "cv5_f1_mean": 0.9804,
+      "cv5_f1_std": 0.0069,
+      "holdout_report": {
+        "0": {
+          "precision": 0.948051948051948,
+          "recall": 0.9358974358974359,
+          "f1-score": 0.9419354838709677,
+          "support": 78.0
+        },
+        "1": {
+          "precision": 0.9759615384615384,
+          "recall": 0.9806763285024155,
+          "f1-score": 0.9783132530120482,
+          "support": 207.0
+        },
+        "accuracy": 0.968421052631579,
+        "macro avg": {
+          "precision": 0.9620067432567432,
+          "recall": 0.9582868821999257,
+          "f1-score": 0.960124368441508,
+          "support": 285.0
+        },
+        "weighted avg": {
+          "precision": 0.9683231242441769,
+          "recall": 0.968421052631579,
+          "f1-score": 0.9683572319839628,
+          "support": 285.0
+        }
+      }
+    },
+    "semantic_calibrator": {
+      "name": "semantic_match_calibrator",
+      "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "total_pairs": 53,
+      "positive_pairs": 23,
+      "negative_pairs": 30,
+      "hard_negatives_above_old_threshold_055": 10,
+      "cv5_f1_mean": 0.9818,
+      "cv5_f1_std": 0.0364,
+      "fit_f1": 1.0,
+      "fit_precision": 1.0,
+      "fit_recall": 1.0
+    }
+  }
+}

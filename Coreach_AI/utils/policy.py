@@ -72,4 +72,4 @@ ERROR_RETRIEVAL_UNAVAILABLE = "RETRIEVAL_UNAVAILABLE"
 ERROR_ADVISOR_UNAVAILABLE = "ADVISOR_UNAVAILABLE"
 
 SUPPORTED_CV_EXTENSIONS = {".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"}
-SUPPORTED_JD_EXTENSIONS = {".pdf", ".docx"}
+SUPPORTED_JD_EXTENSIONS = {".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"}

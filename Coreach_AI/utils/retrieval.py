@@ -8,6 +8,7 @@ from typing import Any
 
 from data.build_sample_index import DEFAULT_INDEX_DIR, tokenize
 from utils.contracts import JDRequirement
+from utils.industries import classify_industry
 from utils.policy import (
     INDEX_VERSION,
     MAX_SAMPLES_PER_KIND,
@@ -18,6 +19,53 @@ from utils.policy import (
 )
 
 INDEX_ROOT = Path(__file__).resolve().parents[1] / "data" / "index"
+
+_GENERIC_REASON_TOKENS = {
+    "online", "offline", "remote", "hybrid", "part", "full", "time", "linh", "hoạt",
+    "hoat", "dạy", "day", "gia", "anh", "môn", "lớp", "học", "sinh", "thể", "khả",
+    "năng", "hình", "thức", "kèm", "nhất", "nhiều", "sắp", "xếp", "lịch", "đối",
+    "tượng", "cấp", "đến", "từ", "trong", "một", "các", "với", "trên",
+}
+
+
+def _trim_snippet_word_boundary(snippet: str) -> str:
+    """Cắt gọn đoạn trích ở ranh giới từ hoàn chỉnh, tránh kết thúc cụt giữa chữ (vd 'học viên v' hoặc 'Innovati')."""
+    text = " ".join(str(snippet or "").split())
+    if len(text) < 280:
+        return text
+    if text.endswith((".", "!", "?", "…", "...")):
+        return text
+    last_space = text.rfind(" ")
+    if last_space > len(text) - 25 and last_space > 50:
+        return text[:last_space].rstrip(" ,;:-") + "..."
+    return text + "..."
+
+
+def infer_industry_for_jd(
+    jd_requirements: list[JDRequirement],
+    *,
+    job_position: str = "",
+    fallback_role: str = "",
+) -> str | None:
+    """Suy luận mã ngành từ vị trí ứng tuyển hoặc vai trò/tiêu chí JD khi người dùng bỏ trống ô vị trí."""
+    for candidate in (job_position, fallback_role):
+        if candidate and candidate.strip():
+            code, _ = classify_industry(candidate)
+            if code and code != "other":
+                return code
+    for req in jd_requirements:
+        if not req.include_in_scoring:
+            continue
+        nodes = req.children if req.children else [req]
+        for node in nodes:
+            if node.role_id:
+                code, _ = classify_industry(node.role_id)
+                if code and code != "other":
+                    return code
+    combined = " ".join(r.raw_text.casefold() for r in jd_requirements if r.include_in_scoring)
+    if any(kw in combined for kw in ("gia sư", "trợ giảng", "giáo viên", "giảng viên", "dạy học sinh", "giảng dạy")):
+        return "education"
+    return None
 
 
 def resolve_active_index_dir(index_dir: Path | None = None) -> Path:
@@ -209,7 +257,8 @@ def _search_one_kind(
 
             overlap_skills = sorted(query_skill_set & set(doc.get("skills", [])))
             overlap_roles = sorted(query_role_set & set(doc.get("roles", [])))
-            overlap_tokens = sorted(query_token_set & set(chunk.get("tokens", [])))
+            raw_overlap_tokens = sorted(query_token_set & set(chunk.get("tokens", [])))
+            overlap_tokens = [t for t in raw_overlap_tokens if t not in _GENERIC_REASON_TOKENS]
             dense_sim = dense_hits.get(local_i, 0.0)
 
             # Không ép đủ 3 mẫu nếu không có trùng khớp thực chất về kỹ năng, vai trò hoặc từ khóa/ngữ nghĩa.
@@ -236,7 +285,7 @@ def _search_one_kind(
                 "title": doc["title"],
                 "industry_code": doc.get("industry_code"),
                 "reason": "; ".join(why_parts) or "Khớp ngữ cảnh yêu cầu JD",
-                "snippet": doc["snippet"],
+                "snippet": _trim_snippet_word_boundary(doc["snippet"]),
                 "disclaimer": "Mẫu tham khảo, chưa xác minh tuyển dụng",
                 "bm25_score": round(bm25_hits.get(local_i, 0.0), 3),
                 "dense_score": round(dense_sim, 3),
@@ -325,13 +374,15 @@ def retrieve_samples_for_jd(
         else None
     )
 
+    resolved_industry = industry_code or infer_industry_for_jd(jd_requirements, job_position=job_position)
+
     jd_samples, jd_reasons = _search_one_kind(
         kind="jd",
         query=query,
         payload=payload,
         embeddings=usable_embeddings,
         model=model,
-        industry_code=industry_code,
+        industry_code=resolved_industry,
         top_k=top_k,
     )
     cv_samples, cv_reasons = _search_one_kind(
@@ -340,7 +391,7 @@ def retrieve_samples_for_jd(
         payload=payload,
         embeddings=usable_embeddings,
         model=model,
-        industry_code=industry_code,
+        industry_code=resolved_industry,
         top_k=top_k,
     )
 

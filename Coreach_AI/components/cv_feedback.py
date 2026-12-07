@@ -53,7 +53,15 @@ def render_cv_feedback(result):
         st.dataframe(
             pd.DataFrame(rows),
             hide_index=True,
+            width="stretch",
             key="cv_feedback_table",
+            column_config={
+                "Nhóm nhận xét": st.column_config.TextColumn("Nhóm nhận xét", width="small"),
+                "Yêu cầu JD": st.column_config.TextColumn("Yêu cầu JD", width="medium"),
+                "Bằng chứng trong CV": st.column_config.TextColumn("Bằng chứng trong CV", width="medium"),
+                "Nhận xét": st.column_config.TextColumn("Nhận xét", width="large"),
+                "Gợi ý cải thiện": st.column_config.TextColumn("Gợi ý cải thiện", width="large"),
+            },
             alt="Bảng góp ý cải thiện theo từng yêu cầu JD",
         )
     elif not advice.get("summary"):

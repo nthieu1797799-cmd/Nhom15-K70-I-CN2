@@ -15,7 +15,7 @@ from utils.policy import MAX_OCR_IMAGE_PAGES, OCR_TIMEOUT_SECONDS
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-MODEL = os.getenv("OPENAI_MODEL", "gpt-5.6")
+MODEL = os.getenv("OPENAI_OCR_MODEL") or os.getenv("OPENAI_MODEL", "gpt-6-luna")
 
 OCR_PROMPT = (
     "Transcribe all the text in these CV images accurately. "
@@ -25,6 +25,19 @@ OCR_PROMPT = (
     "different columns onto the same line). "
     "Ignore decorative background watermarks, shapes, or icons. "
     "Do not summarize, translate or add comments. Output only the text."
+)
+
+JD_OCR_PROMPT = (
+    "Transcribe all readable text in these job description or recruitment poster images accurately. "
+    "Keep the original language (including Vietnamese diacritics). "
+    "Include text inside circular badges, icons, tables, banners, and sticky notes. "
+    "IMPORTANT: Merge wrapped lines that belong to the same sentence, bullet point, heading, or sticky note "
+    "onto ONE complete line (for example: 'Dành cho học sinh 1 - 12', 'Mỗi buổi học từ 50 - 60 phút', "
+    "'Có bộ phận riêng hỗ trợ đặt, đổi và hủy lịch học.', 'Học linh hoạt - Hiệu quả - Không lo bỏ lỡ bài!'). "
+    "If multiple short subject/skill badges appear side by side (like Toán, Lý, Hóa, Anh), write them on ONE line "
+    "separated by commas (for example: 'Môn học: Toán, Lý, Hóa, Anh'). "
+    "Ignore purely decorative illustrations without text. "
+    "Do not summarize, translate or add comments. Output only the cleaned transcribed text."
 )
 
 
@@ -51,9 +64,15 @@ def _client(timeout_seconds: int = OCR_TIMEOUT_SECONDS) -> OpenAI:
     return OpenAI(timeout=timeout_seconds)
 
 
-def _transcribe(images: list, timeout_seconds: int = OCR_TIMEOUT_SECONDS) -> str:
+def _transcribe(
+    images: list,
+    timeout_seconds: int = OCR_TIMEOUT_SECONDS,
+    *,
+    doc_role: str = "cv",
+) -> str:
     """Chuyển danh sách (mime_type, bytes) sang chữ bằng OpenAI Responses API."""
-    content: list[dict[str, Any]] = [{"type": "input_text", "text": OCR_PROMPT}]
+    prompt = JD_OCR_PROMPT if doc_role == "jd" else OCR_PROMPT
+    content: list[dict[str, Any]] = [{"type": "input_text", "text": prompt}]
     for mime, data in images:
         b64 = base64.b64encode(data).decode("utf-8")
         content.append({
@@ -61,7 +80,7 @@ def _transcribe(images: list, timeout_seconds: int = OCR_TIMEOUT_SECONDS) -> str
             "image_url": f"data:{mime};base64,{b64}",
         })
     payload: Any = [{"role": "user", "content": content}]
-    target_model = (os.getenv("OPENAI_MODEL") or "").strip() or MODEL
+    target_model = (os.getenv("OPENAI_OCR_MODEL") or "").strip() or (os.getenv("OPENAI_MODEL") or "").strip() or MODEL
     response = _client(timeout_seconds=timeout_seconds).responses.create(
         model=target_model,
         input=payload,
@@ -74,12 +93,17 @@ def extract_text_with_metadata(
     filename: str = "",
     max_image_pages: int = MAX_OCR_IMAGE_PAGES,
     timeout_seconds: int = OCR_TIMEOUT_SECONDS,
+    *,
+    doc_role: str = "cv",
 ) -> dict:
     """Đọc chữ từ PDF hoặc ảnh; báo rõ trang đọc trực tiếp, trang OCR và các trang bị bỏ qua (FR-05, BR-IN-03)."""
     kind, mime = _detect_kind(file_bytes)
 
     if kind == "image":
-        text = _transcribe([(mime, file_bytes)], timeout_seconds=timeout_seconds)
+        if doc_role == "cv":
+            text = _transcribe([(mime, file_bytes)], timeout_seconds=timeout_seconds)
+        else:
+            text = _transcribe([(mime, file_bytes)], timeout_seconds=timeout_seconds, doc_role=doc_role)
         warnings = [
             "Ảnh đã được gửi tới dịch vụ OCR ngoài để đọc chữ. Kiểm tra lại nội dung và PII trước khi phân tích."
         ]
@@ -125,7 +149,10 @@ def extract_text_with_metadata(
     ocr_used = False
     if scanned:
         ocr_used = True
-        texts.append(_transcribe(scanned, timeout_seconds=timeout_seconds))
+        if doc_role == "cv":
+            texts.append(_transcribe(scanned, timeout_seconds=timeout_seconds))
+        else:
+            texts.append(_transcribe(scanned, timeout_seconds=timeout_seconds, doc_role=doc_role))
         warnings.append(
             f"Đã dùng OCR ngoài cho các trang scan/ảnh: {', '.join(str(p) for p in pages_ocr)}. "
             "Kiểm tra lại độ chính xác trước khi xác nhận."

@@ -16,7 +16,8 @@ from utils.contracts import (
     current_snapshot_month,
 )
 from utils.parser import SECTION_HEADINGS, clean_text
-from utils.privacy import redact_pii
+from utils.privacy import HEADER_NAME_RE, NON_NAME_WORDS, redact_pii
+from utils.relevance_model import predict_cv_line_is_noise, predict_jd_line_is_noise
 
 TAXONOMY_FILE = Path(__file__).resolve().parents[1] / "data" / "skill_taxonomy.json"
 
@@ -62,6 +63,72 @@ NON_REQUIREMENT_PATTERNS = re.compile(
     r"chưa\s+yêu\s+cầu\s+kinh\s+nghiệm|no\s+(?:degree|experience)\s+required)\b)",
     re.IGNORECASE,
 )
+
+MARKETING_SLOGAN_PATTERNS = re.compile(
+    r"(?:\b(?:học\s+mọi\s+lúc|tiến\s+bộ\s+mỗi\s+ngày|không\s+lo\s+bỏ\s+lỡ\s+bài|bỏ\s+lỡ\s+bài|"
+    r"đăng\s+ký\s+ngay(?:\s+hôm\s+nay)?|liên\s+hệ\s+ngay|inbox\s+ngay|chủ\s+động\s+theo\s+bạn|"
+    r"học\s+linh\s+hoạt(?:\s*[–\-]\s*hiệu\s+quả)?|ưu\s+đãi\s+học\s+phí|học\s+thử\s+miễn\s+phí)\b|"
+    r"^\s*(?:tuyển\s+sinh|hiệu\s+quả|không\s+lo|học\s+mọi\s+lúc|tiến\s+bộ\s+mỗi\s+ngày)\s*[!.]*\s*$)",
+    re.IGNORECASE,
+)
+
+CUSTOMER_POLICY_PATTERNS = re.compile(
+    r"(?:\b(?:đổi\s+hoặc\s+hủy\s+lịch|đặt,\s*đổi\s+và\s+hủy\s+lịch|hủy\s+lịch\s+miễn\s+phí|"
+    r"báo\s+trước\s+ít\s+nhất|bộ\s+phận\s+riêng\s+hỗ\s+trợ|thời\s+hạn\s+sử\s+dụng|"
+    r"hoàn\s+tất\s+thanh\s+toán|học\s+viên\s+tự\s+chọn\s+lịch|mỗi\s+tuần\s+theo\s+nhu\s+cầu|"
+    r"mỗi\s+buổi\s+học\s+từ|khóa\s+học\s+có\s+thời\s+hạn|trong\s+khung\s+giờ\s+\d{1,2}:\d{2}|"
+    r"học\s+từ\s+thứ\s+2\s+đến\s+chủ\s+nhật)\b|"
+    r"^\s*\d+\s*[-–]\s*\d+\s*phút\s*$)",
+    re.IGNORECASE,
+)
+
+MOVEMENT_AWARD_PATTERNS = re.compile(
+    r"(?:\b(?:học\s+sinh\s+3\s+tốt|thanh\s+niên\s+tiên\s+tiến|làm\s+theo\s+lời\s+bác|"
+    r"liên\s+hiệp\s+thanh\s+niên|đại\s+biểu\s+tham\s+gia\s+đại\s+hội|"
+    r"giấy\s+khen\s+hoàn\s+thành\s+xuất\s+sắc\s+nhiệm\s+vụ|chủ\s+tịch\s+huyện|đoàn\s+viên\s+ưu\s+tú)\b)",
+    re.IGNORECASE,
+)
+
+_VN_EXAM_BLOCK_SKILLS: list[tuple[re.Pattern[str], list[str]]] = [
+    (re.compile(r"\bkhối\s*a01\b", re.IGNORECASE), ["Toán học", "Vật lý", "Tiếng Anh"]),
+    (re.compile(r"\bkhối\s*a00\b", re.IGNORECASE), ["Toán học", "Vật lý", "Hóa học"]),
+    (re.compile(r"\bkhối\s*d01\b", re.IGNORECASE), ["Toán học", "Tiếng Anh"]),
+    (re.compile(r"\bkhối\s*b00\b", re.IGNORECASE), ["Toán học", "Hóa học"]),
+]
+
+_POSTER_SUBJECT_TOKEN_MAP = {
+    "toan": "Toán học",
+    "mon toan": "Toán học",
+    "toan hoc": "Toán học",
+    "ly": "Vật lý",
+    "li": "Vật lý",
+    "vat ly": "Vật lý",
+    "vat li": "Vật lý",
+    "hoa": "Hóa học",
+    "hoa hoc": "Hóa học",
+    "anh": "Tiếng Anh",
+    "tieng anh": "Tiếng Anh",
+    "van": "Ngữ văn",
+    "sinh": "Sinh học",
+}
+
+_EXTRA_NON_PERSON_NAME_TOKENS = {
+    "gia", "su", "sư", "online", "offline", "lien", "liên", "he", "hệ",
+    "hoc", "học", "van", "vấn", "ki", "kĩ", "ky", "kỹ", "nang", "năng",
+    "kinh", "nghiem", "nghiệm", "thanh", "thành", "tich", "tích", "noi", "nổi",
+    "bat", "bật", "giai", "giải", "thuong", "thưởng", "now", "present",
+    "tuyen", "tuyển", "sinh", "dung", "dụng", "mo", "mô", "ta", "tả",
+    "cong", "công", "viec", "việc", "yeu", "yêu", "cau", "cầu", "tro", "trợ",
+    "giang", "giảng", "vien", "viên", "chuyen", "chuyên", "thuc", "thực",
+    "tap", "tập", "sinh", "dai", "đại", "cao", "dang", "đẳng",
+    "toan", "toán", "ly", "lý", "hoa", "hóa", "anh", "van", "văn",
+}
+
+_HANGING_END_WORDS = {
+    "tu", "từ", "cho", "cua", "của", "voi", "với", "trong", "ho", "hỗ", "tro", "trợ",
+    "mien", "miễn", "phi", "phí", "khong", "không", "lo", "va", "và", "hoac", "hoặc",
+    "hoc", "học", "sinh", "thang", "tháng", "buoi", "buổi", "nhat", "nhật",
+}
 
 CERTIFICATION_CUE_PATTERNS = re.compile(
     r"(?:\b(?:chứng\s+chỉ|chứng\s+nhận|certified|certification|certificate|license|licence)\b)",
@@ -378,6 +445,10 @@ def _detect_priority(clause: str) -> str:
 def _classify_jd_clause(clause: str, current_section: str) -> str:
     if NON_REQUIREMENT_PATTERNS.search(clause):
         return "non_requirement"
+    if CUSTOMER_POLICY_PATTERNS.search(clause):
+        return "customer_policy"
+    if MARKETING_SLOGAN_PATTERNS.search(clause):
+        return "marketing_slogan"
     if BENEFIT_PATTERNS.search(clause):
         return "benefit"
     if COMPANY_INTRO_PATTERNS.search(clause):
@@ -388,6 +459,22 @@ def _classify_jd_clause(clause: str, current_section: str) -> str:
         return "company_intro"
     if current_section == "responsibilities" and not REQUIREMENT_CUES.search(clause):
         return "responsibility"
+
+    # Nếu câu không mang tín hiệu yêu cầu cứng (kỹ năng/vai trò/bằng cấp/ngưỡng), dùng mô hình ML lọc nhiễu đã huấn luyện.
+    has_hard_req_signal = bool(
+        extract_skills(clause)
+        or extract_roles(clause)
+        or extract_education_level(clause)[0]
+        or extract_score_metrics(clause)
+        or _extract_duration_months(clause) is not None
+        or REQUIREMENT_CUES.search(clause)
+        or CERTIFICATION_CUE_PATTERNS.search(clause)
+        or re.search(r"\b(?:học\s+sinh\s+(?:lớp\s*)?1\s*[-–]\s*12|lớp\s+1\s*[-–]\s*12|tiểu\s+học|thcs|thpt)\b", clause, re.IGNORECASE)
+    )
+    if not has_hard_req_signal and current_section != "requirements":
+        is_noise, _ = predict_jd_line_is_noise(clause)
+        if is_noise:
+            return "marketing_slogan"
     return "requirement"
 
 
@@ -692,6 +779,123 @@ def _split_and_or_clause(
     return req
 
 
+def _is_cv_personal_name_line(line: str) -> bool:
+    """Nhận diện dòng họ tên ứng viên ở đầu CV (cả Title Case lẫn IN HOA như 'CẨM TÚ') để không lẫn vào bằng chứng."""
+    stripped = line.strip(" \t-•*:")
+    if not stripped or "[" in stripped or any(ch.isdigit() for ch in stripped):
+        return False
+    tokens = stripped.split()
+    if not (2 <= len(tokens) <= 4):
+        return False
+    if extract_skills(stripped) or extract_roles(stripped):
+        return False
+    lowered = {tok.casefold() for tok in tokens}
+    folded = {_ascii_fold(tok) for tok in tokens}
+    if (lowered & NON_NAME_WORDS) or (lowered & _EXTRA_NON_PERSON_NAME_TOKENS) or (folded & _EXTRA_NON_PERSON_NAME_TOKENS):
+        return False
+    if HEADER_NAME_RE.match(stripped):
+        return True
+    if all(tok.isalpha() and tok == tok.upper() for tok in tokens):
+        return True
+    return False
+
+
+def _extract_subject_badge_list(text: str) -> list[str]:
+    """Nhận diện dòng liệt kê môn học viết tắt từ poster (vd 'Môn học: Toán, Lý, Hóa, Anh' hoặc 'Toán | Lý | Hóa | Anh')."""
+    cleaned_line = re.sub(r"^(?:môn\s*học|các\s*môn|subjects?)\s*[:：\-]\s*", "", text.strip(), flags=re.IGNORECASE)
+    parts = [p.strip(" •*-.") for p in re.split(r"[,|/;·]+", cleaned_line) if p.strip(" •*-.")]
+    if len(parts) < 2:
+        return []
+    mapped: list[str] = []
+    for part in parts:
+        canonical = _POSTER_SUBJECT_TOKEN_MAP.get(_ascii_fold(part))
+        if canonical is None:
+            return []
+        if canonical not in mapped:
+            mapped.append(canonical)
+    return mapped if len(mapped) >= 2 else []
+
+
+def _should_merge_wrapped_jd_lines(prev_text: str, next_text: str) -> bool:
+    """Phát hiện hai dòng liên tiếp thực chất là một câu bị ngắt dòng do khung chữ hẹp trên poster/PDF."""
+    prev_s = prev_text.strip()
+    next_s = next_text.strip()
+    if not prev_s or not next_s:
+        return False
+    if _detect_jd_section(prev_s) is not None or _detect_jd_section(next_s) is not None:
+        return False
+    if prev_s[-1] in ".!?":
+        return False
+    if prev_s.endswith(","):
+        return True
+    if re.match(r"^(?:[-•*]\s*)?(?:hiệu quả|không lo|bỏ lỡ bài)\b", next_s, re.IGNORECASE):
+        if re.search(r"\b(?:học\s+linh\s+hoạt|hiệu\s+quả|không\s+lo)\b", prev_s, re.IGNORECASE):
+            return True
+    if re.fullmatch(r"1\s*kèm\s*1", next_s, re.IGNORECASE) and re.search(r"gia\s*sư", prev_s, re.IGNORECASE):
+        return True
+    if re.fullmatch(r"\d+\s*[-–]\s*\d+(?:\s*phút)?", next_s, re.IGNORECASE):
+        if re.search(r"\b(?:học\s+sinh|lớp|buổi\s+học|từ)\s*$", prev_s, re.IGNORECASE):
+            return True
+    # Dòng tiếp theo bắt đầu bằng chữ thường (trừ trường hợp gạch đầu dòng mới).
+    if next_s[0].islower() and not next_s.startswith(("-", "•", "*")):
+        return True
+    last_word = _ascii_fold(prev_s.split()[-1].strip(".,:;!?–—-"))
+    if last_word in _HANGING_END_WORDS and not next_s.startswith(("-", "•", "*")):
+        if len(next_s.split()) <= 6:
+            return True
+    return False
+
+
+def _coalesce_jd_line_spans(cleaned: str) -> list[tuple[str, int, int, list[str] | None]]:
+    """Gộp các dòng poster bị xuống dòng giữa câu và gom nhóm icon môn học đứng liền nhau, giữ nguyên offset."""
+    raw_lines = _line_spans(cleaned)
+    results: list[tuple[str, int, int, list[str] | None]] = []
+    idx = 0
+    while idx < len(raw_lines):
+        text_i, start_i, end_i = raw_lines[idx]
+        # 1) Gom chuỗi các icon môn học đứng mỗi chữ 1 dòng (Toán / Lý / Hóa / Anh).
+        first_subj = _POSTER_SUBJECT_TOKEN_MAP.get(_ascii_fold(text_i.strip(" •*-.")))
+        if first_subj is not None and len(text_i.split()) <= 2:
+            subjects = [first_subj]
+            end_group = end_i
+            j = idx + 1
+            while j < len(raw_lines):
+                cand_t, _, cand_e = raw_lines[j]
+                cand_subj = _POSTER_SUBJECT_TOKEN_MAP.get(_ascii_fold(cand_t.strip(" •*-.")))
+                if cand_subj is not None and len(cand_t.split()) <= 2:
+                    if cand_subj not in subjects:
+                        subjects.append(cand_subj)
+                    end_group = cand_e
+                    j += 1
+                else:
+                    break
+            if len(subjects) >= 2:
+                label = "Môn giảng dạy: " + " hoặc ".join(subjects)
+                results.append((label, start_i, end_group, subjects))
+                idx = j
+                continue
+
+        # 2) Gộp câu bị ngắt dòng trên poster/PDF.
+        merged_text = text_i
+        merged_end = end_i
+        j = idx + 1
+        while j < len(raw_lines) and _should_merge_wrapped_jd_lines(merged_text, raw_lines[j][0]):
+            merged_text = f"{merged_text} {raw_lines[j][0]}".strip()
+            merged_end = raw_lines[j][2]
+            j += 1
+
+        # 3) Kiểm tra xem bản thân dòng đã là danh sách môn học viết tắt 1 dòng ('Môn học: Toán, Lý, Hóa, Anh').
+        inline_subjects = _extract_subject_badge_list(merged_text)
+        if inline_subjects:
+            label = "Môn giảng dạy: " + " hoặc ".join(inline_subjects)
+            results.append((label, start_i, merged_end, inline_subjects))
+        else:
+            results.append((merged_text, start_i, merged_end, None))
+        idx = j
+
+    return results
+
+
 def parse_jd_structured(jd_text: str) -> dict[str, Any]:
     """Bóc tách JD thành danh sách điều kiện độc lập có nguồn trích, phân loại và phát hiện mâu thuẫn (FR-07..10)."""
     cleaned = clean_text(jd_text)
@@ -703,13 +907,61 @@ def parse_jd_structured(jd_text: str) -> dict[str, Any]:
     ev_idx = 0
     req_idx = 0
 
-    for line_text, line_start, _ in _line_spans(cleaned):
+    for line_text, line_start, line_end, grouped_subjects in _coalesce_jd_line_spans(cleaned):
         detected_section = _detect_jd_section(line_text)
         if detected_section is not None:
             current_section = detected_section
             continue
 
-        for clause, c_start, c_end in _split_clause_spans(line_text, line_start):
+        if grouped_subjects:
+            ev_idx += 1
+            ev_id = f"jd_ev_{ev_idx}"
+            evidences.append(
+                Evidence(
+                    evidence_id=ev_id,
+                    document_type="jd",
+                    section=current_section,
+                    quote=cleaned[line_start:line_end],
+                    text_start=line_start,
+                    text_end=line_end,
+                )
+            )
+            req_idx += 1
+            base_id = f"req_{req_idx}"
+            children = []
+            for s_idx, subj in enumerate(grouped_subjects, start=1):
+                sk_list = extract_skills(subj)
+                child = JDRequirement(
+                    requirement_id=f"{base_id}_c{s_idx}",
+                    category="skills",
+                    priority="unspecified",
+                    operator="has",
+                    raw_text=subj,
+                    skill_id=sk_list[0] if sk_list else None,
+                    expected_value=sk_list[0] if sk_list else subj,
+                    source_evidence_ids=[ev_id],
+                    classification="requirement",
+                )
+                child.canonical_key = _canonical_key_for_leaf(child)
+                children.append(child)
+            parent = JDRequirement(
+                requirement_id=base_id,
+                category="skills",
+                priority="unspecified",
+                operator="or",
+                logic_group="or",
+                raw_text=line_text,
+                children=children,
+                source_evidence_ids=[ev_id],
+                classification="requirement",
+            )
+            parent.canonical_key = "or:" + "|".join(sorted(c.canonical_key for c in children))
+            raw_items.append(parent)
+            continue
+
+        is_merged_span = ("\n" in cleaned[line_start:line_end])
+        clauses = [(line_text, line_start, line_end)] if is_merged_span else _split_clause_spans(line_text, line_start)
+        for clause, c_start, c_end in clauses:
             ev_idx += 1
             ev_id = f"jd_ev_{ev_idx}"
             evidences.append(
@@ -960,7 +1212,7 @@ def parse_cv_structured(
     ev_idx = 0
     emp_idx = 0
 
-    for line_text, line_start, line_end in _line_spans(cleaned):
+    for line_idx, (line_text, line_start, line_end) in enumerate(_line_spans(cleaned)):
         detected_section = _detect_cv_section(line_text)
         if detected_section is not None:
             current_section = detected_section
@@ -969,12 +1221,22 @@ def parse_cv_structured(
             continue
 
         folded_line = _ascii_fold(line_text).strip(" :：-–—•*")
-        # Cổng lọc dòng rác / liên hệ / tiểu mục / từ trạng thái thời gian đứng đơn lẻ (Layer 2).
+        # Cổng lọc dòng rác / liên hệ / tên cá nhân / tiểu mục / từ trạng thái thời gian đứng đơn lẻ (Layer 2).
         if current_section == "contact":
             dropped_lines.append({"line": line_text, "section": "contact", "reason": "Thông tin liên hệ / PII"})
             continue
+        if current_section == "other" and line_idx < 2 and _is_cv_personal_name_line(line_text):
+            dropped_lines.append({"line": line_text, "section": "contact", "reason": "Tên ứng viên ở tiêu đề (PII)"})
+            continue
         if current_section == "awards" and folded_line in AWARD_SUBHEADINGS:
             dropped_lines.append({"line": line_text, "section": "awards", "reason": "Tiểu mục thành tích"})
+            continue
+        if current_section in {"awards", "activities"} and MOVEMENT_AWARD_PATTERNS.search(line_text) and not extract_skills(line_text):
+            dropped_lines.append({
+                "line": line_text,
+                "section": current_section,
+                "reason": "Thành tích Đoàn / Hội / phong trào (không dùng chấm chuyên môn)",
+            })
             continue
         if folded_line in PRESENT_TOKENS:
             pending_in_progress = True
@@ -983,6 +1245,24 @@ def parse_cv_structured(
         if current_section == "other" and PURE_CONTACT_LINE_PATTERN.fullmatch(line_text.strip(" •*-")):
             dropped_lines.append({"line": line_text, "section": "contact", "reason": "Dòng SĐT / Email / URL thuần"})
             continue
+        if (
+            current_section in {"awards", "activities", "skills", "other"}
+            and not extract_skills(line_text)
+            and not extract_roles(line_text)
+            and not extract_education_level(line_text)[0]
+            and not extract_score_metrics(line_text)
+            and _extract_duration_months(line_text) is None
+            and DATE_RANGE_REGEX.search(line_text) is None
+        ):
+            ml_cut = 0.80 if current_section == "skills" else 0.75
+            is_cv_noise, noise_prob = predict_cv_line_is_noise(line_text, threshold=ml_cut)
+            if is_cv_noise:
+                dropped_lines.append({
+                    "line": line_text,
+                    "section": current_section,
+                    "reason": f"Đã lọc bỏ bởi mô hình ML (xác suất nhiễu {noise_prob:.0%})",
+                })
+                continue
 
         ev_idx += 1
         ev_id = f"cv_ev_{ev_idx}"
@@ -1161,6 +1441,22 @@ def parse_cv_structured(
                         related_employment_ids=rel_emps,
                     )
                 )
+            # Nhận diện khối thi đại học Việt Nam (vd khối A01 -> ngữ cảnh học thuật Toán/Lý/Anh, không coi là kinh nghiệm đi làm).
+            if polarity == "affirmed":
+                for block_pat, block_skills in _VN_EXAM_BLOCK_SKILLS:
+                    if block_pat.search(clause):
+                        for b_sk in block_skills:
+                            if b_sk not in clause_skills:
+                                skill_facts.append(
+                                    SkillFact(
+                                        skill_id=b_sk,
+                                        name=b_sk,
+                                        context="education",
+                                        polarity="affirmed",
+                                        evidence_ids=[ev_id],
+                                        related_employment_ids=[],
+                                    )
+                                )
 
     # Tính tổng thời gian làm việc theo tháng đã hợp nhất khoảng trùng (BR-CV-02).
     exact_merged = _intervals_total_months(list(emp_exact_intervals.values()))
@@ -1178,10 +1474,11 @@ def parse_cv_structured(
 
     work_uncertain = (min_merged != max_merged) or any(emp.date_precision == "year" for emp in employments)
 
-    # Gắn thời lượng theo từng kỹ năng chỉ từ các công việc có liên kết kỹ năng đó (BR-CV-04).
+    # Gắn thời lượng theo từng kỹ năng chỉ từ các công việc có liên kết kỹ năng đó, không cộng trùng cùng 1 mốc (BR-CV-04).
     emp_lookup = {emp.employment_id: emp for emp in employments}
     skill_intervals: dict[str, list[tuple[int, int]]] = {}
     skill_explicit: dict[str, int] = {}
+    seen_skill_explicit_emps: dict[str, set[str]] = {}
     skill_uncertain_flags: dict[str, bool] = {}
     for fact in skill_facts:
         if fact.polarity != "affirmed":
@@ -1192,7 +1489,10 @@ def parse_cv_structured(
                 if emp_lookup[emp_id].date_precision == "year":
                     skill_uncertain_flags[fact.skill_id] = True
             elif emp_id in emp_lookup and emp_lookup[emp_id].min_months is not None:
-                skill_explicit[fact.skill_id] = skill_explicit.get(fact.skill_id, 0) + (emp_lookup[emp_id].min_months or 0)
+                seen_emps = seen_skill_explicit_emps.setdefault(fact.skill_id, set())
+                if emp_id not in seen_emps:
+                    seen_emps.add(emp_id)
+                    skill_explicit[fact.skill_id] = skill_explicit.get(fact.skill_id, 0) + (emp_lookup[emp_id].min_months or 0)
 
     for fact in skill_facts:
         if fact.polarity == "affirmed" and fact.related_employment_ids:

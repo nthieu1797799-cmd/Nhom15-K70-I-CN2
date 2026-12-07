@@ -34,13 +34,15 @@ def render_star_review(report: dict, snapshot: dict | None) -> None:
         return
     grade = review["grade"]
     st.metric("Điểm trình bày STAR", f"{grade['overall']:g}/10")
-    names = {"situation": "Bối cảnh", "task": "Nhiệm vụ", "action": "Hành động", "result": "Kết quả"}
-    st.dataframe([
-        {"Thành phần": label, "Điểm /10": grade["analysis"][key]["score"],
-         "Bằng chứng trong CV": grade["analysis"][key]["evidence"],
-         "Gợi ý": grade["analysis"][key]["suggestion"]}
-        for key, label in names.items()
-    ], hide_index=True, alt="Đánh giá bốn thành phần STAR của CV")
-    st.write(grade["summary"])
-    st.markdown("**Ví dụ viết lại**")
+    names = {"situation": "Bối cảnh (Situation)", "task": "Nhiệm vụ (Task)", "action": "Hành động (Action)", "result": "Kết quả (Result)"}
+    for key, label in names.items():
+        comp = grade["analysis"][key]
+        with st.container(border=True):
+            c_title, c_score = st.columns([4, 1])
+            c_title.markdown(f"**{label}**")
+            c_score.markdown(f"**{comp['score']}/10**")
+            st.caption(f"Bằng chứng trong CV: {comp['evidence'] or 'Chưa tìm thấy bằng chứng rõ ràng'}")
+            st.write(f"**Gợi ý cải thiện:** {comp['suggestion']}")
+    st.info(grade["summary"], title="Nhận xét tổng quát STAR")
+    st.markdown("**Ví dụ viết lại (không bịa số liệu)**")
     st.write(grade["rewritten_example"])

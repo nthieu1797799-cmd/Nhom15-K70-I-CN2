@@ -460,5 +460,67 @@
       {"key": "java_prof", "status": "partial", "priority": "required", "tag": "proficiency"},
       {"key": "ielts_65", "status": "matched", "priority": "required", "tag": "score_threshold"}
     ]
+  },
+  {
+    "pair_id": "EV-31",
+    "split": "test",
+    "language": "vi",
+    "industry": "education",
+    "seniority": "junior",
+    "jd_text": "Tuyển Sinh\nGia Sư Online\n1 KÈM 1\nHọc mọi lúc\nTiến bộ mỗi ngày!\nToán\nLý\nHóa\nAnh\nDành cho học sinh\n1 - 12\nMỗi buổi học từ\n50 - 60 phút\nLịch học linh động – Chủ động theo bạn!\nHọc từ Thứ 2 đến Chủ nhật,\ntrong khung giờ 8:00 – 22:30.\nHọc viên tự chọn lịch và số buổi học\nmỗi tuần theo nhu cầu.\nĐược đổi hoặc hủy lịch miễn phí\nkhi báo trước ít nhất 1 tiếng.\nCó bộ phận riêng hỗ trợ\nđặt, đổi và hủy lịch học.\nKhóa học có thời hạn sử dụng 9 tháng\nkể từ ngày hoàn tất thanh toán.\nHọc linh hoạt\n- Hiệu quả\n- Không lo\nbỏ lỡ bài!\nĐăng ký ngay hôm nay!",
+    "cv_text": "CẨM TÚ\nGIA SƯ ONLINE\nLIÊN HỆ\n0356594360\nHỌC VẤN\nNOW\nHỌC VIỆN TÀI CHÍNH\n• Điểm xét tuyển 26,7 khối A01\nKĨ NĂNG\n• Thân thiện, hòa đồng\n• Linh hoạt trong mọi hoàn cảnh\n• Nắm bắt tâm lý học sinh\nTHÀNH TÍCH NỔI BẬT\nHỌC TẬP\n• Giải Ba môn Vật lý tỉnh Hưng Yên năm học 2025\nGIẢI THƯỞNG KHÁC\n• Học sinh 3 tốt cấp tỉnh Hưng Yên 2025\n• Thanh niên tiên tiến làm theo lời Bác cấp tỉnh Hưng Yên giai đoạn 2020-2025\nKINH NGHIỆM LÀM VIỆC\n• Đã có kinh nghiệm dạy gia sư online 4 tháng môn Toán và Vật lý.\n• Dạy 2 em đạt trên 9đ 2 môn Toán và Vật lý trong kì thi giữa kì tại trường THPT Phan Đình Phùng và THCS Chu Văn An",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "not_applicable",
+    "expected_requirements": [
+      {"key": "tutor_online_1_1", "status": "matched", "priority": "unspecified", "tag": "poster_role"},
+      {"key": "subjects_or", "status": "matched", "priority": "unspecified", "tag": "poster_or_subjects"},
+      {"key": "grades_1_12", "status": "partial", "priority": "unspecified", "tag": "domain_bridge"}
+    ]
+  },
+  {
+    "pair_id": "EV-32",
+    "split": "test",
+    "language": "vi",
+    "industry": "education",
+    "seniority": "junior",
+    "jd_text": "Yêu cầu:\n- Giảng dạy môn Hóa học\n- Giảng dạy môn Tiếng Anh",
+    "cv_text": "CẨM TÚ\nLIÊN HỆ\n0356594360\nTHÀNH TÍCH NỔI BẬT\n• Giải Ba môn Vật lý tỉnh Hưng Yên năm học 2025\n• Giải Nhì môn Lịch sử tỉnh Hưng Yên năm học 2022",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "not_applicable",
+    "expected_requirements": [
+      {"key": "chem_hard_neg", "status": "not_found", "priority": "unspecified", "tag": "hard_negative_semantic"},
+      {"key": "eng_hard_neg", "status": "not_found", "priority": "unspecified", "tag": "hard_negative_semantic"}
+    ]
+  },
+  {
+    "pair_id": "EV-33",
+    "split": "test",
+    "language": "vi",
+    "industry": "education",
+    "seniority": "junior",
+    "jd_text": "Giảm ngay 30% học phí cho 50 học viên đầu tiên\nCam kết hoàn tiền 100% nếu học viên không hài lòng\nTối thiểu 3 tháng kinh nghiệm dạy gia sư môn Toán học\nƯu tiên có kinh nghiệm trợ giảng",
+    "cv_text": "CẨM TÚ\nKINH NGHIỆM LÀM VIỆC\n• Đã có kinh nghiệm dạy gia sư online 4 tháng môn Toán và Vật lý.\n• Có kinh nghiệm làm trợ giảng tại trung tâm",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "tutor_math_3m", "status": "matched", "priority": "required", "tag": "ml_noise_filter"},
+      {"key": "ta_preferred", "status": "matched", "priority": "preferred", "tag": "role"}
+    ]
+  },
+  {
+    "pair_id": "EV-34",
+    "split": "test",
+    "language": "vi",
+    "industry": "education",
+    "seniority": "junior",
+    "jd_text": "Yêu cầu:\n- Bắt buộc: Gia sư online theo hình thức 1 kèm 1\n- Ưu tiên: Có thể dạy học sinh lớp 1 đến lớp 12\n- Ưu tiên: Có nền tảng Tiếng Anh",
+    "cv_text": "HỌC VẤN\nHỌC VIỆN TÀI CHÍNH\n• Điểm xét tuyển 26,7 khối A01\nKINH NGHIỆM LÀM VIỆC\n• Đã có kinh nghiệm dạy gia sư online 4 tháng môn Toán và Vật lý.\n• Dạy 2 em đạt trên 9đ 2 môn Toán và Vật lý tại trường THPT Phan Đình Phùng và THCS Chu Văn An",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "tutor_role_exp", "status": "matched", "priority": "required", "tag": "role"},
+      {"key": "grade_1_to_12_vn", "status": "partial", "priority": "preferred", "tag": "domain_bridge"},
+      {"key": "english_a01_academic", "status": "partial", "priority": "preferred", "tag": "exam_block_context"}
+    ]
   }
 ]

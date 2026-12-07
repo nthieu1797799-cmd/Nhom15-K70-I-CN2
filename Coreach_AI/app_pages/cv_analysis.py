@@ -1,13 +1,27 @@
 """Trang kết quả phân tích: điểm 50/35/15, bằng chứng chi tiết, mẫu tham khảo, tư vấn và xuất PDF (SC-04, SC-05)."""
 
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+import altair as alt
 import pandas as pd
 import streamlit as st
 
 from components.cv_feedback import render_cv_feedback
 from utils.contracts import JDRequirement
 from utils.industries import classify_industry
-from utils.policy import STATUS_LABELS_VI
+from utils.policy import GROUP_LABELS_VI, PRIORITY_LABELS_VI, STATUS_LABELS_VI
+
+
+def _format_local_timestamp(iso_str: str) -> str:
+    """Chuyển dấu thời gian UTC ISO-8601 sang giờ Việt Nam (GMT+7) dễ đọc."""
+    if not iso_str:
+        return "—"
+    try:
+        dt = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+        vn_dt = dt.astimezone(timezone(timedelta(hours=7)))
+        return vn_dt.strftime("%d/%m/%Y %H:%M:%S (GMT+7)")
+    except Exception:
+        return iso_str
 
 
 def _refresh_report_status(report: dict) -> None:
@@ -140,15 +154,24 @@ with tab_eval:
     st.dataframe(
         pd.DataFrame(group_rows),
         hide_index=True,
+        width="stretch",
         alt="Bảng điểm thành phần theo nhóm kỹ năng, kinh nghiệm và học vấn",
     )
     if chart_rows:
-        st.bar_chart(
-            pd.DataFrame(chart_rows),
-            x="Nhóm",
-            y="Điểm",
-            alt="Biểu đồ điểm đánh giá theo các nhóm tiêu chí áp dụng",
+        chart_df = pd.DataFrame(chart_rows)
+        bars = (
+            alt.Chart(chart_df)
+            .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, size=56, color="#4f46e5")
+            .encode(
+                x=alt.X("Nhóm:N", sort=None, axis=alt.Axis(labelAngle=0, labelLimit=240, title=None)),
+                y=alt.Y("Điểm:Q", scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(title="Điểm (/100)")),
+                tooltip=["Nhóm:N", alt.Tooltip("Điểm:Q", format=".1f")],
+            )
         )
+        labels = bars.mark_text(dy=-8, fontWeight="bold", color="#1f2937").encode(
+            text=alt.Text("Điểm:Q", format=".1f")
+        )
+        st.altair_chart((bars + labels).properties(height=280), width="stretch")
 
     st.divider()
     st.subheader("Bảng đối chiếu từng yêu cầu JD")
@@ -158,6 +181,7 @@ with tab_eval:
             "Lọc theo nhóm",
             ["skills", "experience", "education"],
             selection_mode="multi",
+            format_func=lambda g: GROUP_LABELS_VI.get(g, g),
             key="filter_group",
         )
     with f_col2:
@@ -179,8 +203,8 @@ with tab_eval:
         {
             "Mã": row.get("requirement_id", ""),
             "Yêu cầu JD": row.get("requirement", ""),
-            "Nhóm": row.get("group", ""),
-            "Ưu tiên": row.get("priority", ""),
+            "Nhóm": GROUP_LABELS_VI.get(row.get("group", ""), row.get("group", "")),
+            "Ưu tiên": PRIORITY_LABELS_VI.get(row.get("priority", ""), row.get("priority", "")),
             "Trạng thái": STATUS_LABELS_VI.get(row.get("status", ""), row.get("status", "")),
             "Lý do": row.get("explanation", ""),
             "Bằng chứng CV": row.get("evidence") or "—",
@@ -191,6 +215,16 @@ with tab_eval:
         st.dataframe(
             pd.DataFrame(criteria_table),
             hide_index=True,
+            width="stretch",
+            column_config={
+                "Mã": st.column_config.TextColumn("Mã", width="small"),
+                "Yêu cầu JD": st.column_config.TextColumn("Yêu cầu JD", width="medium"),
+                "Nhóm": st.column_config.TextColumn("Nhóm", width="small"),
+                "Ưu tiên": st.column_config.TextColumn("Ưu tiên", width="small"),
+                "Trạng thái": st.column_config.TextColumn("Trạng thái", width="small"),
+                "Lý do": st.column_config.TextColumn("Lý do", width="large"),
+                "Bằng chứng CV": st.column_config.TextColumn("Bằng chứng CV", width="large"),
+            },
             alt="Bảng đối chiếu chi tiết từng yêu cầu JD với bằng chứng CV",
         )
     else:
@@ -277,12 +311,12 @@ with tab_samples:
     if snapshot and snapshot.get("jd_requirements"):
         if st.button("Thử lại truy xuất mẫu", key="retry_retrieval"):
             try:
-                from utils.retrieval import clear_index_cache, retrieve_samples_for_jd
+                from utils.retrieval import clear_index_cache, infer_industry_for_jd, retrieve_samples_for_jd
 
                 clear_index_cache()
                 reqs = [JDRequirement.from_dict(r) for r in snapshot["jd_requirements"]]
-                pos = snapshot.get("job_position", "")
-                ind_code = classify_industry(pos)[0] if pos.strip() else None
+                pos = snapshot.get("job_position") or result.get("job_position") or ""
+                ind_code = infer_industry_for_jd(reqs, job_position=pos)
                 with st.spinner("Đang truy xuất lại kho mẫu..."):
                     samples_res = retrieve_samples_for_jd(
                         reqs,
@@ -357,7 +391,7 @@ with tab_export:
         {
             "Mã yêu cầu (request_id)": result.get("request_id", ""),
             "Mã băm đầu vào (input_hash)": result.get("input_hash", "")[:16] + "...",
-            "Thời điểm phân tích": result.get("analyzed_at", ""),
+            "Thời điểm phân tích": _format_local_timestamp(result.get("analyzed_at", "")),
             "Phiên bản schema": result.get("schema_version", ""),
             "Phiên bản chính sách": result.get("policy_version", ""),
             "Phiên bản chỉ mục": str(result.get("index_version") or "—"),

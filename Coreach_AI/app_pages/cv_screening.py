@@ -3,10 +3,19 @@
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from hashlib import sha256
+import os
 import time
 import pandas as pd
 import streamlit as st
 
+from utils.content_filter import (
+    CV_DROP_REASON_LABELS,
+    JD_DOC_TYPE_LABELS,
+    JD_DROP_REASON_LABELS,
+    apply_smart_filter,
+    filter_cv_and_jd_with_llm,
+    resolve_filter_model,
+)
 from utils.contracts import JDRequirement, compute_input_hash
 from utils.cv_reader import read_cv, read_jd
 from utils.extraction import parse_cv_structured, parse_jd_structured
@@ -44,6 +53,9 @@ def clear_analysis():
     st.session_state.pop("analysis_snapshot", None)
     st.session_state.pop("parsed_draft", None)
     st.session_state.pop("confirmed_jd_edits", None)
+    st.session_state.pop("smart_filter_result", None)
+    st.session_state.pop("smart_filter_hash", None)
+    st.session_state.pop("smart_filter_dismissed_hash", None)
 
 
 def on_cv_mode_change():
@@ -70,12 +82,14 @@ st.session_state.setdefault("jd_parse_error", None)
 st.session_state.setdefault("jd_text", "")
 st.session_state.setdefault("cv_input_mode", "Tải file")
 st.session_state.setdefault("jd_input_mode", "Dán chữ")
+st.session_state.setdefault("auto_smart_filter_enabled", True)
 
 st.title(":material/description: Nhập & Xác nhận CV/JD")
 st.write("Bước 1: Nhập và kiểm tra văn bản CV/JD. Bước 2: Xác nhận cấu trúc điều kiện trước khi chấm điểm.")
 
 st.info(
-    "Ảnh CV hoặc trang PDF scan (tối đa 4 trang) có thể được gửi tới dịch vụ OCR ngoài trước khi che PII. "
+    "Ảnh CV, ảnh/poster JD hoặc trang PDF scan (tối đa 4 trang) có thể được gửi tới dịch vụ OCR ngoài để đọc chữ. "
+    "Khi chạy lọc thông minh bằng AI (gpt-6-luna), thông tin định danh cá nhân (PII) trên văn bản CV được tự động che trước khi gửi. "
     "Dữ liệu chỉ giữ tạm trong phiên và không lưu vào thư viện mẫu.",
     title="Thông báo xử lý dữ liệu & riêng tư",
 )
@@ -160,8 +174,8 @@ with col2:
 
     if jd_mode == "Tải file":
         jd_file = st.file_uploader(
-            f"Tải file JD (PDF hoặc DOCX; tối đa {MAX_FILE_BYTES // 1_000_000} MB)",
-            type=["pdf", "docx"],
+            f"Tải file JD (PDF, DOCX hoặc ảnh/poster; tối đa {MAX_FILE_BYTES // 1_000_000} MB)",
+            type=["pdf", "png", "jpg", "jpeg", "webp", "docx"],
             key="jd_upload",
             on_change=clear_analysis,
         )
@@ -186,6 +200,14 @@ with col2:
 
         parsed_jd_doc = st.session_state.get("jd_parsed_file")
         if parsed_jd_doc is not None:
+            jd_pages_total = parsed_jd_doc.get("pages_total", 1)
+            jd_pages_read = parsed_jd_doc.get("pages_read", [])
+            jd_pages_ocr = parsed_jd_doc.get("pages_ocr", [])
+            jd_pages_skipped = parsed_jd_doc.get("pages_skipped", [])
+            st.caption(
+                f"Trạng thái đọc: {jd_pages_total} trang · Đọc trực tiếp: {len(jd_pages_read)} · "
+                f"OCR: {len(jd_pages_ocr)} · Bỏ qua: {len(jd_pages_skipped)}"
+            )
             for warning in parsed_jd_doc.get("warnings", []):
                 st.warning(warning)
     else:
@@ -268,12 +290,14 @@ if inputs_valid:
             "draft_hash": draft_hash,
             "cv_profile": cv_profile,
             "jd_structured": jd_structured,
+            "base_cv_profile": deepcopy(cv_profile),
+            "base_jd_structured": deepcopy(jd_structured),
         }
 
 draft = st.session_state.get("parsed_draft") if inputs_valid else None
 
 st.divider()
-st.subheader(" 2: Xác nhận dữ liệu có cấu trúc ")
+st.subheader("Bước 2: Lọc thông minh & Xác nhận dữ liệu có cấu trúc")
 
 edited_reqs_df: pd.DataFrame | None = None
 confirm_blocked_reason: str | None = None
@@ -281,6 +305,147 @@ confirm_blocked_reason: str | None = None
 if not inputs_valid or draft is None:
     st.info("Nhập đầy đủ CV và JD hợp lệ ở trên để hệ thống bóc tách và cho phép bạn xác nhận điều kiện.")
 else:
+    active_filter_model = resolve_filter_model()
+    active_smart_filter = (
+        st.session_state.get("smart_filter_result")
+        if st.session_state.get("smart_filter_hash") == draft_hash
+        else None
+    )
+
+    auto_ai_on = st.checkbox(
+        f"Tự động lọc thông minh bằng AI ({active_filter_model}) khi tải ảnh/poster CV hoặc JD",
+        key="auto_smart_filter_enabled",
+        help="Khi bật, hệ thống tự động gọi AI tách tiêu chí cần thiết và lọc bỏ nhiễu ngay sau khi OCR ảnh.",
+    )
+    cv_ocr_used = bool((st.session_state.get("cv_parsed") or {}).get("ocr_used")) if cv_mode == "Tải file" else False
+    jd_ocr_used = bool((st.session_state.get("jd_parsed_file") or {}).get("ocr_used")) if jd_mode == "Tải file" else False
+    should_auto_run = (
+        auto_ai_on
+        and (cv_ocr_used or jd_ocr_used)
+        and active_smart_filter is None
+        and st.session_state.get("smart_filter_dismissed_hash") != draft_hash
+        and bool(os.getenv("OPENAI_API_KEY", "").strip())
+    )
+
+    flt_col1, flt_col2 = st.columns([2.2, 1.0])
+    with flt_col1:
+        manual_trigger = st.button(
+            f"Lọc thông minh Cần thiết / Không cần thiết bằng AI ({active_filter_model})",
+            key="run_smart_filter",
+            width="stretch",
+            help="Tách rõ tiêu chí cần đối chiếu và lọc bỏ khẩu hiệu marketing, chính sách học viên, PII hoặc thành tích phong trào không liên quan.",
+        )
+
+    if should_auto_run or manual_trigger:
+        with st.spinner(f"Đang lọc CV & JD bằng {active_filter_model}..."):
+            smart_res = filter_cv_and_jd_with_llm(cleaned_cv, cleaned_jd, model=active_filter_model)
+        st.session_state["smart_filter_result"] = smart_res
+        st.session_state["smart_filter_hash"] = draft_hash
+        st.session_state.pop("smart_filter_dismissed_hash", None)
+        base_cv = deepcopy(draft.get("base_cv_profile") or draft["cv_profile"])
+        base_jd = deepcopy(draft.get("base_jd_structured") or draft["jd_structured"])
+        filtered_cv, filtered_jd = apply_smart_filter(
+            cleaned_cv,
+            cleaned_jd,
+            cv_profile=base_cv,
+            jd_structured=base_jd,
+            filter_result=smart_res,
+        )
+        st.session_state["parsed_draft"]["cv_profile"] = filtered_cv
+        st.session_state["parsed_draft"]["jd_structured"] = filtered_jd
+        st.session_state.pop("confirmed_jd_edits", None)
+        draft = st.session_state["parsed_draft"]
+        active_smart_filter = smart_res
+
+    with flt_col2:
+        if active_smart_filter is not None and st.button(
+            "Khôi phục lọc quy tắc + ML",
+            key="reset_smart_filter",
+            width="stretch",
+        ):
+            st.session_state["parsed_draft"]["cv_profile"] = deepcopy(
+                draft.get("base_cv_profile") or draft["cv_profile"]
+            )
+            st.session_state["parsed_draft"]["jd_structured"] = deepcopy(
+                draft.get("base_jd_structured") or draft["jd_structured"]
+            )
+            st.session_state.pop("smart_filter_result", None)
+            st.session_state.pop("smart_filter_hash", None)
+            st.session_state["smart_filter_dismissed_hash"] = draft_hash
+            st.session_state.pop("confirmed_jd_edits", None)
+            draft = st.session_state["parsed_draft"]
+            active_smart_filter = None
+
+    if active_smart_filter is not None:
+        if active_smart_filter.get("error"):
+            st.warning(active_smart_filter["error"])
+        else:
+            doc_label = JD_DOC_TYPE_LABELS.get(active_smart_filter.get("jd_doc_type", ""), "JD")
+            role_note = f" · Vai trò nhận diện: **{active_smart_filter['inferred_role']}**" if active_smart_filter.get("inferred_role") else ""
+            st.success(
+                f"Đã lọc thông minh bằng **{active_smart_filter.get('model', active_filter_model)}** · "
+                f"Phân loại JD: **{doc_label}**{role_note}"
+            )
+        if active_smart_filter.get("jd_warning"):
+            st.warning(active_smart_filter["jd_warning"])
+
+        with st.expander("Bảng tổng hợp Cần thiết / Không cần thiết sau lọc thông minh", expanded=True):
+            sf_tab_jd, sf_tab_cv = st.tabs([
+                f"JD: Giữ ({len(active_smart_filter.get('jd_kept_criteria', []))}) / Loại ({len(active_smart_filter.get('jd_filtered_out', []))})",
+                f"CV: Giữ ({len(active_smart_filter.get('cv_kept_items', []))}) / Loại ({len(active_smart_filter.get('cv_filtered_out', []))})",
+            ])
+            with sf_tab_jd:
+                jd_kept_rows = [
+                    {
+                        "Tiêu chí giữ lại": item["requirement_text"],
+                        "Nhóm": item["category"],
+                        "Ưu tiên": item["priority"],
+                        "Logic": item["logic"].upper(),
+                        "Trích dẫn gốc": item["source_quote"],
+                        "Lý do giữ": item["reason"],
+                    }
+                    for item in active_smart_filter.get("jd_kept_criteria", [])
+                ]
+                if jd_kept_rows:
+                    st.markdown("**Thông tin JD CẦN THIẾT cho so sánh**")
+                    st.dataframe(pd.DataFrame(jd_kept_rows), hide_index=True)
+                jd_drop_rows = [
+                    {
+                        "Nội dung đã loại": item["source_quote"],
+                        "Nhóm nhiễu": JD_DROP_REASON_LABELS.get(item["reason_code"], item["reason_code"]),
+                        "Lý do loại": item["reason"],
+                    }
+                    for item in active_smart_filter.get("jd_filtered_out", [])
+                ]
+                if jd_drop_rows:
+                    st.markdown("**Thông tin JD KHÔNG CẦN THIẾT đã lọc bỏ**")
+                    st.dataframe(pd.DataFrame(jd_drop_rows), hide_index=True)
+            with sf_tab_cv:
+                cv_kept_rows = [
+                    {
+                        "Mức độ": "Cốt lõi" if item["importance"] == "core" else "Hỗ trợ",
+                        "Mục": item["section"],
+                        "Bằng chứng CV": item["source_quote"],
+                        "Quy đổi thực tế": item.get("normalized_note") or "—",
+                        "Lý do giữ": item["reason"],
+                    }
+                    for item in active_smart_filter.get("cv_kept_items", [])
+                ]
+                if cv_kept_rows:
+                    st.markdown("**Thông tin CV CẦN THIẾT cho so sánh**")
+                    st.dataframe(pd.DataFrame(cv_kept_rows), hide_index=True)
+                cv_drop_rows = [
+                    {
+                        "Nội dung đã loại": item["source_quote"],
+                        "Nhóm nhiễu": CV_DROP_REASON_LABELS.get(item["reason_code"], item["reason_code"]),
+                        "Lý do loại": item["reason"],
+                    }
+                    for item in active_smart_filter.get("cv_filtered_out", [])
+                ]
+                if cv_drop_rows:
+                    st.markdown("**Thông tin CV KHÔNG CẦN THIẾT đã lọc bỏ**")
+                    st.dataframe(pd.DataFrame(cv_drop_rows), hide_index=True)
+
     cv_profile = draft["cv_profile"]
     jd_structured = draft["jd_structured"]
     jd_reqs: list[JDRequirement] = jd_structured["requirements"]
@@ -309,15 +474,24 @@ else:
             dur_text = f"{cv_profile.total_work_months} tháng"
         st.caption(f"Tổng kinh nghiệm hợp nhất: {dur_text} · Học vấn: {len(cv_profile.education)} mục")
 
-        skill_rows = [
-            {
-                "Kỹ năng": s.skill_id,
-                "Cực tính": {"affirmed": "Đã dùng", "negated": "Phủ định", "desired": "Muốn học"}.get(s.polarity, s.polarity),
-                "Ngữ cảnh": s.context,
-                "Tháng": s.duration_months if s.duration_months is not None else "—",
-            }
-            for s in cv_profile.skills
-        ]
+        skill_rows = []
+        seen_skill_rows: set[tuple[str, str, str, str]] = set()
+        for s in cv_profile.skills:
+            row_key = (
+                s.skill_id,
+                {"affirmed": "Đã dùng", "negated": "Phủ định", "desired": "Muốn học"}.get(s.polarity, s.polarity),
+                s.context,
+                str(s.duration_months) if s.duration_months is not None else "—",
+            )
+            if row_key in seen_skill_rows:
+                continue
+            seen_skill_rows.add(row_key)
+            skill_rows.append({
+                "Kỹ năng": row_key[0],
+                "Cực tính": row_key[1],
+                "Ngữ cảnh": row_key[2],
+                "Tháng": row_key[3],
+            })
         if skill_rows:
             st.dataframe(
                 pd.DataFrame(skill_rows),
@@ -402,7 +576,9 @@ else:
         if excluded_items:
             with st.expander(f"Các câu JD đã loại khỏi chấm điểm ({len(excluded_items)} câu)"):
                 for ex in excluded_items:
-                    st.caption(f"- [{ex.classification}] {ex.raw_text}")
+                    label = JD_DROP_REASON_LABELS.get(ex.classification, ex.classification)
+                    note_suffix = f" — {ex.user_note}" if ex.user_note else ""
+                    st.caption(f"- [{label}] {ex.raw_text}{note_suffix}")
 
 if st.button(
     "Xác nhận và phân tích",
@@ -527,62 +703,67 @@ if st.button(
                 if report.get("report_status") == "complete":
                     report["report_status"] = "partial"
 
-            # Lưu ngay điểm trực tiếp vào phiên trước khi chờ các dịch vụ phụ (Retrieval & AI Advisor).
+            # Lưu ngay điểm trực tiếp vào phiên trước khi chờ các dịch vụ phụ (Retrieval -> AI Advisor).
             st.session_state["match_result"] = report
-            inferred_industry = classify_industry(job_position)[0] if job_position.strip() else None
+            smart_filter_meta = (
+                st.session_state.get("smart_filter_result")
+                if st.session_state.get("smart_filter_hash") == draft_hash
+                else None
+            )
+            effective_job_pos = job_position.strip() or str((smart_filter_meta or {}).get("inferred_role") or "").strip()
+            if effective_job_pos and not report.get("job_position"):
+                report["job_position"] = effective_job_pos
 
-            def _run_retrieval():
-                t0 = time.perf_counter()
-                from utils.retrieval import retrieve_samples_for_jd
+            from utils.retrieval import infer_industry_for_jd, retrieve_samples_for_jd
 
-                res = retrieve_samples_for_jd(
-                    reqs,
-                    job_position=job_position,
-                    industry_code=inferred_industry,
-                    model=model,
-                )
-                return res, round((time.perf_counter() - t0) * 1000, 1)
-
-            def _run_advisor(report_copy: dict):
-                t0 = time.perf_counter()
-                from utils.feedback import generate_structured_advice
-
-                res = generate_structured_advice(
-                    report=report_copy,
-                    cv_text=cleaned_cv,
-                    jd_text=cleaned_jd,
-                    expected_input_hash=report_copy.get("input_hash"),
-                )
-                return res, round((time.perf_counter() - t0) * 1000, 1)
+            inferred_industry = infer_industry_for_jd(
+                reqs,
+                job_position=job_position,
+                fallback_role=effective_job_pos,
+            )
 
             retrieval_ms = 0.0
             advisor_ms = 0.0
-            with st.spinner("Đang truy xuất mẫu tham khảo và tạo tư vấn..."):
-                with ThreadPoolExecutor(max_workers=2) as pool:
-                    fut_ret = pool.submit(_run_retrieval)
-                    fut_adv = pool.submit(_run_advisor, deepcopy(report))
+            with st.spinner("Đang truy xuất mẫu tham khảo và tạo tư vấn AI..."):
+                t0_ret = time.perf_counter()
+                try:
+                    samples_res = retrieve_samples_for_jd(
+                        reqs,
+                        job_position=effective_job_pos,
+                        industry_code=inferred_industry,
+                        model=model,
+                    )
+                    retrieval_ms = round((time.perf_counter() - t0_ret) * 1000, 1)
+                    report["samples"] = samples_res["samples"]
+                    report["retrieval_status"] = samples_res["retrieval_status"]
+                    if samples_res["retrieval_status"] in {"unavailable", "error"} and report["report_status"] == "complete":
+                        report["report_status"] = "partial"
+                except Exception:
+                    retrieval_ms = round((time.perf_counter() - t0_ret) * 1000, 1)
+                    report["retrieval_status"] = "unavailable"
+                    if report["report_status"] == "complete":
+                        report["report_status"] = "partial"
 
-                    try:
-                        samples_res, retrieval_ms = fut_ret.result()
-                        report["samples"] = samples_res["samples"]
-                        report["retrieval_status"] = samples_res["retrieval_status"]
-                        if samples_res["retrieval_status"] in {"unavailable", "error"} and report["report_status"] == "complete":
-                            report["report_status"] = "partial"
-                    except Exception:
-                        report["retrieval_status"] = "unavailable"
-                        if report["report_status"] == "complete":
-                            report["report_status"] = "partial"
+                t0_adv = time.perf_counter()
+                try:
+                    from utils.feedback import generate_structured_advice
 
-                    try:
-                        advice_res, advisor_ms = fut_adv.result()
-                        report["advice"] = advice_res["advice"]
-                        report["advisor_status"] = advice_res["advisor_status"]
-                        if advice_res["advisor_status"] != "complete" and report["report_status"] == "complete":
-                            report["report_status"] = "partial"
-                    except Exception:
-                        report["advisor_status"] = "unavailable"
-                        if report["report_status"] == "complete":
-                            report["report_status"] = "partial"
+                    advice_res = generate_structured_advice(
+                        report=deepcopy(report),
+                        cv_text=cleaned_cv,
+                        jd_text=cleaned_jd,
+                        expected_input_hash=report.get("input_hash"),
+                    )
+                    advisor_ms = round((time.perf_counter() - t0_adv) * 1000, 1)
+                    report["advice"] = advice_res["advice"]
+                    report["advisor_status"] = advice_res["advisor_status"]
+                    if advice_res["advisor_status"] != "complete" and report["report_status"] == "complete":
+                        report["report_status"] = "partial"
+                except Exception:
+                    advisor_ms = round((time.perf_counter() - t0_adv) * 1000, 1)
+                    report["advisor_status"] = "unavailable"
+                    if report["report_status"] == "complete":
+                        report["report_status"] = "partial"
 
             report["timings_ms"] = {
                 "matching_ms": matching_ms,
