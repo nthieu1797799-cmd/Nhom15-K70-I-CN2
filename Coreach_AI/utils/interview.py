@@ -619,14 +619,23 @@ def start_interview(
     use_cv_jd_context: bool = False,
     snapshot: dict[str, Any] | None = None,
     require_fullscreen: bool = False,
-) -> None:
+) -> bool:
     """Lưu lại lần phỏng vấn cũ trong phiên (nếu có), sinh câu hỏi đầu tiên và đặt lại trạng thái buổi mới."""
     if require_fullscreen and not st.session_state.get("is_fullscreen", False):
         st.session_state.warning_message = "Hãy bật toàn màn hình trước khi bắt đầu chế độ mô phỏng."
-        return
+        return False
     if not str(job_position or "").strip() or str(job_position).strip() in {"Khác", "Other"}:
         st.session_state.warning_message = "Vui lòng nhập vị trí ứng tuyển hợp lệ trước khi bắt đầu phỏng vấn."
-        return
+        return False
+
+    ctx = build_cv_jd_context(snapshot) if use_cv_jd_context else {}
+    gaps = list(ctx.get("cv_gaps") or []) or extract_skill_gaps(st.session_state.get("match_result"))
+    first_gap = gaps[0] if gaps else ""
+    try:
+        question = generate_first_question(job_position, difficulty, cv_jd_context=ctx, skill_gap=first_gap)
+    except Exception:
+        st.session_state.warning_message = "Không thể kết nối AI để tạo câu hỏi. Hãy kiểm tra OPENAI_API_KEY và thử lại."
+        return False
 
     prev_turns = st.session_state.get("interview_history", [])
     if prev_turns:
@@ -636,10 +645,6 @@ def start_interview(
             "turns": list(prev_turns),
         })
 
-    ctx = build_cv_jd_context(snapshot) if use_cv_jd_context else {}
-    gaps = list(ctx.get("cv_gaps") or []) or extract_skill_gaps(st.session_state.get("match_result"))
-    first_gap = gaps[0] if gaps else ""
-    question = generate_first_question(job_position, difficulty, cv_jd_context=ctx, skill_gap=first_gap)
     st.session_state.current_question = question
 
     # Bắt đầu bằng việc phát âm thanh câu hỏi đầu tiên
@@ -666,7 +671,7 @@ def start_interview(
     st.session_state.question_audio_text = None
     st.session_state.last_played_audio_queue = None
     st.session_state.last_audio_hash = None
-
+    return True
 
 
 def end_interview() -> None:
@@ -699,18 +704,18 @@ def end_interview() -> None:
 
 
 
-def submit_interview_answer(job_position: str, difficulty: str) -> None:
+def submit_interview_answer(job_position: str, difficulty: str) -> bool:
     """Đánh giá câu trả lời và chờ phát feedback trước khi tạo câu hỏi tiếp theo."""
 
     if st.session_state.get("interview_pending"):
-        return
+        return False
 
     if st.session_state.get("interview_ended"):
-        return
+        return False
 
     if len(st.session_state.get("interview_history", [])) >= MAX_QUESTIONS:
         end_interview()
-        return
+        return False
 
     if (
         st.session_state.get("interview_fullscreen_required")
@@ -719,7 +724,7 @@ def submit_interview_answer(job_position: str, difficulty: str) -> None:
         st.session_state.warning_message = (
             "Quay lại toàn màn hình để tiếp tục buổi mô phỏng."
         )
-        return
+        return False
 
     user_answer = st.session_state.get("user_answer", "")
     current_question = st.session_state.get("current_question", "")
@@ -728,7 +733,7 @@ def submit_interview_answer(job_position: str, difficulty: str) -> None:
         st.session_state.warning_message = (
             "Bạn hãy nhập hoặc ghi âm câu trả lời trước khi gửi."
         )
-        return
+        return False
 
     st.session_state.interview_pending = True
     st.session_state.warning_message = ""
@@ -786,18 +791,35 @@ def submit_interview_answer(job_position: str, difficulty: str) -> None:
         st.session_state.feedback_audio_turn = None
 
         # Chưa tạo câu hỏi tiếp theo ở đây.
-        if len(history) >= MAX_QUESTIONS:
-            st.session_state.interview_stage = "playing_feedback"
-        else:
-            st.session_state.interview_stage = "playing_feedback"
+        st.session_state.interview_stage = "playing_feedback"
+        return True
 
     except Exception as e:
         st.session_state.warning_message = (
-            f"Không thể đánh giá câu trả lời: {e}"
+            f"Không thể kết nối AI để đánh giá câu trả lời. Câu trả lời của bạn vẫn được giữ nguyên, hãy thử lại. ({e})"
         )
+        return False
 
     finally:
         st.session_state.interview_pending = False
+
+
+def next_question(job_position: str, difficulty: str) -> bool:
+    """Helper tương thích ngược: đánh giá lượt hiện tại và chuyển câu tiếp theo hoặc kết thúc khi đủ MAX_QUESTIONS."""
+    if not submit_interview_answer(job_position, difficulty):
+        return False
+    history = st.session_state.get("interview_history", [])
+    if len(history) >= MAX_QUESTIONS:
+        end_interview()
+    else:
+        ctx = st.session_state.get("interview_context") or {}
+        st.session_state.current_question = generate_next_interview_question(
+            job_position=job_position,
+            difficulty=difficulty,
+            interview_history=history,
+            cv_jd_context=ctx,
+        )
+    return True
 
 
 def retry_ungraded_turns() -> int:

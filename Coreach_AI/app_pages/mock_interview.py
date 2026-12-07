@@ -22,6 +22,7 @@ from utils.interview import (
     submit_interview_answer,
     validate_custom_job_position,
 )
+from utils.star_evaluator import extract_skill_gaps
 
 st.session_state.setdefault("user_answer", "")
 st.session_state.setdefault("interview_history", [])
@@ -188,6 +189,10 @@ use_cv_jd_context = st.checkbox(
 
 st.divider()
 st.subheader("Phòng phỏng vấn")
+
+skill_gaps = extract_skill_gaps(st.session_state.get("match_result"))
+if skill_gaps:
+    st.caption("Kỹ năng ưu tiên kiểm tra từ CV: " + " · ".join(skill_gaps[:5]))
 
 active_interview = bool(st.session_state.current_question) and not st.session_state.interview_ended
 require_fullscreen = st.checkbox(
@@ -434,6 +439,8 @@ for i, item in enumerate(st.session_state.interview_history, start=1):
     star = item.get("star")
     star_badge = f" · STAR {star['total_score']:g}/100" if star else ""
     with st.expander(f"Lượt {i} (`{item.get('turn_id', '—')}`{star_badge}) — {item['question'][:70]}"):
+        if item.get("skill_gap"):
+            st.caption(f"Kỹ năng trọng tâm: {item['skill_gap']}")
         st.write(f"**Câu hỏi:** {item['question']}")
         st.write(f"**Câu trả lời của bạn:** {item['answer']}")
         st.write(f"**Phản hồi:** {item['feedback']}")

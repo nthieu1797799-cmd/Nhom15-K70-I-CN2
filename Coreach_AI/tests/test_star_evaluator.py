@@ -1,4 +1,5 @@
 """Kiểm thử chấm điểm câu trả lời phỏng vấn theo STAR và tổng hợp báo cáo."""
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -9,10 +10,13 @@ from utils.star_evaluator import (
     StarDraft,
     StarItem,
     StarParts,
+    build_star_chart_data,
     build_star_rows,
     evaluate_star,
+    export_report_json,
     export_report_markdown,
     extract_skill_gaps,
+    get_score_band,
     process_star_draft,
     summarize_all_interviews,
     summarize_interview_star,
@@ -154,6 +158,70 @@ class StarEvaluatorTests(unittest.TestCase):
                 self.assertEqual(fake_st.session_state.current_question, "")
                 interview.start_interview("Data Analyst", "Intermediate")
                 self.assertEqual(len(fake_st.session_state.past_interviews), 1)
+
+    def test_score_band_chart_data_and_detailed_exports(self):
+        self.assertEqual(get_score_band(90), "Xuất sắc")
+        self.assertEqual(get_score_band(75), "Khá tốt")
+        self.assertEqual(get_score_band(55), "Trung bình")
+        self.assertEqual(get_score_band(30), "Cần cải thiện")
+
+        chart = build_star_chart_data({"situation": 16, "task": 10, "action": 35, "result": 12.5})
+        self.assertEqual(chart, {"Situation": 80.0, "Task": 50.0, "Action": 100.0, "Result": 50.0})
+
+        star = process_star_draft(
+            make_draft("Bối cảnh A", 16, "Nhiệm vụ B", 16, "Em làm C", 30, "Giảm 50%", 22, sample="Mẫu STAR chuẩn."),
+            "Bối cảnh A. Nhiệm vụ B. Em làm C. Giảm 50%.",
+        )
+        history = [{"question": "Q1", "answer": "A1", "feedback": "Tốt", "skill_gap": "SQL", "star": star}]
+        summary = summarize_interview_star(history)
+
+        md = export_report_markdown(history, summary, "Backend Developer")
+        self.assertIn("| Thành phần | Điểm | Bằng chứng | Nhận xét |", md)
+        self.assertIn("Kỹ năng trọng tâm", md)
+        self.assertIn("Mẫu STAR chuẩn.", md)
+
+        raw_json = export_report_json(history, summary, "Backend Developer")
+        parsed = json.loads(raw_json)
+        self.assertEqual(parsed["job_position"], "Backend Developer")
+        self.assertEqual(parsed["score_band"], "Xuất sắc")
+        self.assertEqual(len(parsed["turns"]), 1)
+
+    def test_interview_handles_api_and_tts_errors_gracefully(self):
+        import importlib
+        from unittest.mock import patch
+
+        class State(dict):
+            __getattr__ = dict.__getitem__
+            __setattr__ = dict.__setitem__
+
+        fake_st = SimpleNamespace(session_state=State(
+            user_answer="Câu trả lời đang viết dở",
+            current_question="Câu hỏi 1?",
+            interview_history=[],
+            warning_message="",
+            interview_ended=False,
+        ))
+        fake_mods = {
+            "streamlit": fake_st,
+            "speech_recognition": SimpleNamespace(Recognizer=lambda: None, AudioFile=object, UnknownValueError=Exception, RequestError=Exception),
+            "openai": SimpleNamespace(OpenAI=lambda **kw: None),
+        }
+        with patch.dict(sys.modules, fake_mods):
+            interview = importlib.import_module("utils.interview")
+            with patch.object(interview, "st", fake_st), \
+                    patch.object(interview, "get_openai_client", side_effect=RuntimeError("TTS down")):
+                self.assertIsNone(interview.generate_speech("Xin chào"))
+                self.assertIsNone(interview.generate_speech("   "))
+
+            with patch.object(interview, "st", fake_st), \
+                    patch.object(interview, "generate_first_question", side_effect=RuntimeError("API down")), \
+                    patch.object(interview, "evaluate_interview_turn", side_effect=RuntimeError("API down")):
+                self.assertFalse(interview.start_interview("Backend", "Beginner"))
+                self.assertIn("Không thể kết nối AI", fake_st.session_state.warning_message)
+
+                self.assertFalse(interview.next_question("Backend", "Beginner"))
+                self.assertEqual(fake_st.session_state.user_answer, "Câu trả lời đang viết dở")
+                self.assertEqual(len(fake_st.session_state.interview_history), 0)
 
 
 if __name__ == "__main__":

@@ -14,8 +14,11 @@ from utils.interview import (
 )
 from utils.star_evaluator import (
     MAX_SCORES,
+    build_star_chart_data,
     build_star_rows,
+    export_report_json,
     export_report_markdown,
+    get_score_band,
     summarize_interview_star,
 )
 
@@ -116,7 +119,8 @@ if any(item.get("star") is None for item in history):
 
 if star_summary["evaluated_turns"] > 0:
     sc1, sc2, sc3 = st.columns(3)
-    sc1.metric("Điểm tổng kết STAR", f"{star_summary['overall_score']:g}/100", border=True, height="stretch")
+    band_label = get_score_band(star_summary["overall_score"])
+    sc1.metric("Điểm tổng kết STAR", f"{star_summary['overall_score']:g}/100", band_label, border=True, height="stretch")
     sc2.metric("Giao tiếp & Trình bày", f"{star_summary['communication_score']:g}/100", border=True, height="stretch")
     sc3.metric("Phương pháp STAR", f"{star_summary['star_score']:g}/100", border=True, height="stretch")
 
@@ -127,14 +131,29 @@ if star_summary["evaluated_turns"] > 0:
     a_col.metric("Action", f"{avg['action']:g}/{MAX_SCORES['action']}")
     r_col.metric("Result", f"{avg['result']:g}/{MAX_SCORES['result']}")
 
+    st.caption("Tỷ lệ hoàn thành trung bình theo từng thành phần STAR (%)")
+    st.bar_chart(build_star_chart_data(avg))
+
     job_pos = st.session_state.get("interview_job_position", "Ứng viên")
-    st.download_button(
-        "Tải báo cáo phỏng vấn (.md)",
-        data=export_report_markdown(history, star_summary, job_pos),
-        file_name="bao_cao_phong_van.md",
-        mime="text/markdown",
-        key="download_interview_md",
-    )
+    dl_col1, dl_col2 = st.columns(2)
+    with dl_col1:
+        st.download_button(
+            "Tải báo cáo phỏng vấn (.md)",
+            data=export_report_markdown(history, star_summary, job_pos),
+            file_name="bao_cao_phong_van.md",
+            mime="text/markdown",
+            key="download_interview_md",
+            width="stretch",
+        )
+    with dl_col2:
+        st.download_button(
+            "Tải báo cáo dữ liệu (.json)",
+            data=export_report_json(history, star_summary, job_pos),
+            file_name="bao_cao_phong_van.json",
+            mime="application/json",
+            key="download_interview_json",
+            width="stretch",
+        )
 
 st.divider()
 st.subheader("Chi tiết từng lượt trong phiên")
@@ -142,6 +161,8 @@ for idx, item in enumerate(history, start=1):
     star = item.get("star")
     star_label = f" · STAR {star['total_score']:g}/100" if star else ""
     with st.expander(f"Lượt {idx} (`{item.get('turn_id', '—')}`{star_label}) — {item.get('question', '')[:80]}"):
+        if item.get("skill_gap"):
+            st.caption(f"Kỹ năng trọng tâm: {item['skill_gap']}")
         st.write(f"**Câu hỏi:** {item.get('question', '')}")
         st.write(f"**Dẫn chứng câu trả lời:** {item.get('evidence_quote') or item.get('answer', '')}")
         st.write(f"**Nhận xét:** {item.get('feedback', '')}")
