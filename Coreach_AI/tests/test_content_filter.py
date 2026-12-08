@@ -363,6 +363,152 @@ class ContentFilterTests(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertIsNone(app.session_state.get("smart_filter_result"))
 
+    def test_cross_lingual_vi_jd_en_cv_education_and_smart_filter(self):
+        """Bảo vệ toàn bộ 4 bản vá: Khoa học máy tính != Machine Learning, Advanced Diploma = Cao đẳng,
+        không xé câu học vấn/kỹ năng mềm thành AND/OR 2 từ, và khớp chéo ngôn ngữ Việt-Anh."""
+        from utils.extraction import extract_skills, parse_cv_structured, parse_jd_structured
+        from utils.matching import evaluate_cv_jd
+
+        self.assertEqual(extract_skills("Tốt nghiệp Cao đẳng/Đại học chuyên ngành CNTT, Khoa học máy tính, Hệ thống thông tin"), [])
+        self.assertIn("Machine Learning", extract_skills("Kinh nghiệm triển khai mô hình Học máy với Python"))
+
+        jd_text = (
+            "3. YÊU CẦU ỨNG VIÊN\n"
+            "- Tốt nghiệp Cao đẳng/Đại học chuyên ngành CNTT, Khoa học máy tính, Hệ thống thông tin hoặc các ngành liên quan.\n"
+            "- Có kiến thức nền tảng về công nghệ thông tin và phần mềm.\n"
+            "- Có tư duy logic, khả năng phân tích và giải quyết vấn đề.\n"
+            "- Có kỹ năng giao tiếp, phối hợp và làm việc nhóm tốt.\n"
+            "- Chủ động, ham học hỏi, có tinh thần trách nhiệm.\n"
+            "- Có khả năng đọc hiểu tài liệu tiếng Anh là một lợi thế.\n"
+            "- Ưu tiên ứng viên có kinh nghiệm triển khai phần mềm, hỗ trợ kỹ thuật hoặc làm việc với các hệ thống quản lý doanh nghiệp."
+        )
+        cv_text = (
+            "PROFILE\n"
+            "Full-stack Engineer with about two years of experience building internal operations platforms, on-premise AI agent products and an escrow-based marketplace with Next.js, React, FastAPI and PostgreSQL. Turns spreadsheet-driven work into web tools teams actually use, and owns delivery end to end.\n"
+            "EXPERIENCE\n"
+            "Full-stack Engineer | Hung Thinh BTJ Co., Ltd. | Oct 2026 - Present\n"
+            "Internal platform for a gold & diamond jewelry manufacturer | Next.js, TypeScript, PostgreSQL, Supabase\n"
+            "• Moving spreadsheet workflows into web forms with approvals and dashboards for 30-80 staff, cutting processing time by about 50-70%.\n"
+            "Full-stack Engineer | FUHON Services Trading Co., Ltd. | Sep 2024 - Aug 2026\n"
+            "On-premise agentic AI platform for enterprises | SvelteKit, FastAPI, n8n, RAGFlow, Ollama\n"
+            "Co-founder and Full-stack Engineer | CardVerseHub | Feb 2026 - Present\n"
+            "• Built and launched the consumer app and admin panel, growing Phase 1 to 500+ registered users; worked with BAs on requirements and UAT.\n"
+            "Full-stack Engineer | Tâm Nguồn Book (freelance) | May 2026 - Aug 2026\n"
+            "• Built the admin CRM for products and orders, with shipment tracking.\n"
+            "TECHNICAL SKILLS\n"
+            "Languages: TypeScript, JavaScript, Python, SQL\n"
+            "EDUCATION AND LANGUAGES\n"
+            "FPT Aptech, Advanced Diploma in Software Engineering, GPA 90/100 (2023 - 2025)\n"
+            "Vietnamese (native) · English (TOEIC 650)"
+        )
+
+        # Ngay cả khi LLM trả options tách nhỏ cho học vấn & kỹ năng mềm + gắn required cho kỹ năng mềm,
+        # hậu xử lý apply_smart_filter phải bảo vệ đúng degree_min, giữ câu nguyên vẹn và hạ soft skill về preferred.
+        simulated_llm = {
+            "source": "llm",
+            "model": "gpt-6-luna",
+            "jd_doc_type": "standard_jd",
+            "jd_warning": "",
+            "inferred_role": "Nhân viên IT / Kỹ thuật phần mềm",
+            "jd_kept_criteria": [
+                {
+                    "requirement_text": "Tốt nghiệp Cao đẳng/Đại học chuyên ngành CNTT, Khoa học máy tính, Hệ thống thông tin hoặc các ngành liên quan.",
+                    "category": "education",
+                    "priority": "required",
+                    "logic": "or",
+                    "options": ["CNTT", "Khoa học máy tính", "Hệ thống thông tin"],
+                    "source_quote": "Tốt nghiệp Cao đẳng/Đại học chuyên ngành CNTT, Khoa học máy tính, Hệ thống thông tin hoặc các ngành liên quan.",
+                    "reason": "Học vấn yêu cầu.",
+                },
+                {
+                    "requirement_text": "Có kiến thức nền tảng về công nghệ thông tin và phần mềm.",
+                    "category": "skills",
+                    "priority": "required",
+                    "logic": "and",
+                    "options": ["công nghệ thông tin", "phần mềm"],
+                    "source_quote": "Có kiến thức nền tảng về công nghệ thông tin và phần mềm.",
+                    "reason": "Kiến thức nền tảng.",
+                },
+                {
+                    "requirement_text": "Có tư duy logic, khả năng phân tích và giải quyết vấn đề.",
+                    "category": "skills",
+                    "priority": "required",
+                    "logic": "and",
+                    "options": ["tư duy logic", "phân tích", "giải quyết vấn đề"],
+                    "source_quote": "Có tư duy logic, khả năng phân tích và giải quyết vấn đề.",
+                    "reason": "Kỹ năng giải quyết vấn đề.",
+                },
+                {
+                    "requirement_text": "Có kỹ năng giao tiếp, phối hợp và làm việc nhóm tốt.",
+                    "category": "skills",
+                    "priority": "required",
+                    "logic": "and",
+                    "options": ["giao tiếp", "phối hợp", "làm việc nhóm"],
+                    "source_quote": "Có kỹ năng giao tiếp, phối hợp và làm việc nhóm tốt.",
+                    "reason": "Kỹ năng làm việc nhóm.",
+                },
+                {
+                    "requirement_text": "Chủ động, ham học hỏi, có tinh thần trách nhiệm.",
+                    "category": "skills",
+                    "priority": "required",
+                    "logic": "and",
+                    "options": ["chủ động", "ham học hỏi", "tinh thần trách nhiệm"],
+                    "source_quote": "Chủ động, ham học hỏi, có tinh thần trách nhiệm.",
+                    "reason": "Thái độ làm việc.",
+                },
+                {
+                    "requirement_text": "Có khả năng đọc hiểu tài liệu tiếng Anh.",
+                    "category": "skills",
+                    "priority": "preferred",
+                    "logic": "single",
+                    "options": [],
+                    "source_quote": "Có khả năng đọc hiểu tài liệu tiếng Anh là một lợi thế.",
+                    "reason": "Ngoại ngữ ưu tiên.",
+                },
+                {
+                    "requirement_text": "Có kinh nghiệm triển khai phần mềm, hỗ trợ kỹ thuật hoặc làm việc với các hệ thống quản lý doanh nghiệp.",
+                    "category": "experience",
+                    "priority": "preferred",
+                    "logic": "or",
+                    "options": ["triển khai phần mềm", "hỗ trợ kỹ thuật", "hệ thống quản lý doanh nghiệp"],
+                    "source_quote": "Ưu tiên ứng viên có kinh nghiệm triển khai phần mềm, hỗ trợ kỹ thuật hoặc làm việc với các hệ thống quản lý doanh nghiệp.",
+                    "reason": "Kinh nghiệm ưu tiên.",
+                },
+            ],
+            "jd_filtered_out": [],
+            "cv_kept_items": [],
+            "cv_filtered_out": [],
+            "error": None,
+        }
+        cv_prof = parse_cv_structured(cv_text)
+        jd_struct = parse_jd_structured(jd_text)
+        f_cv, f_jd = apply_smart_filter(cv_text, jd_text, cv_profile=cv_prof, jd_structured=jd_struct, filter_result=simulated_llm)
+
+        # Học vấn phải là degree_min='college', kỹ năng mềm được hạ về preferred.
+        self.assertEqual(f_jd["requirements"][0].operator, "degree_min")
+        self.assertEqual(f_jd["requirements"][0].expected_value, "college")
+        self.assertEqual(f_jd["requirements"][2].priority, "preferred")
+        self.assertEqual(f_jd["requirements"][3].priority, "preferred")
+        self.assertEqual(f_jd["requirements"][4].priority, "preferred")
+
+        report = evaluate_cv_jd(
+            cv_text,
+            jd_text,
+            cv_profile=f_cv,
+            jd_requirements=f_jd["requirements"],
+            jd_evidences=f_jd["evidences"],
+        )
+        self.assertEqual(report["mandatory"]["mandatory_gate"], "pass")
+        self.assertGreaterEqual(report["scores"]["overall"], 80.0)
+        by_id = {c["requirement_id"]: c for c in report["criteria"]}
+        self.assertEqual(by_id["req_1"]["status"], "matched")
+        self.assertEqual(by_id["req_2"]["status"], "matched")
+        self.assertEqual(by_id["req_6"]["status"], "matched")
+        self.assertEqual(by_id["req_7"]["status"], "matched")
+        self.assertEqual(by_id["req_3"]["status"], "partial")
+        self.assertEqual(by_id["req_4"]["status"], "partial")
+        self.assertEqual(by_id["req_5"]["status"], "partial")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -764,6 +764,18 @@ def _evaluate_leaf(
         if edu_or_cert_only:
             ev_ids = list(dict.fromkeys(eid for f in edu_or_cert_only for eid in f.evidence_ids))
             quotes = " | ".join(ev_map[eid].quote for eid in ev_ids if eid in ev_map)
+            if req.skill_id == "Tiếng Anh" and any(
+                m_name in {"ielts", "toeic", "toefl"} and m_val is not None
+                for m_name, m_val in extract_score_metrics(quotes)
+            ):
+                return {
+                    "status": "matched",
+                    "evidence_ids": ev_ids,
+                    "evidence": quotes,
+                    "reason_code": "MATCHED_LANGUAGE_CERT",
+                    "explanation": f"CV có chứng chỉ/điểm kiểm định năng lực Tiếng Anh ({quotes}).",
+                    "similarity": None,
+                }
             return {
                 "status": "partial",
                 "evidence_ids": ev_ids,

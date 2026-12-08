@@ -72,7 +72,7 @@ _ENTERPRISE_DEPLOY_QUERY_RE = re.compile(
     re.IGNORECASE,
 )
 _ENTERPRISE_DEPLOY_CV_RE = re.compile(
-    r"(?:\b(?:internal\s+(?:operations\s+)?platform|on[\s\-]?premise.*enterprise|enterprise.*platform|"
+    r"(?:\b(?:internal\s+(?:operations\s+)?platforms?|on[\s\-]?premise.*enterprises?|enterprises?.*platforms?|"
     r"admin\s+(?:panel|crm)|crm|erp|plm|mes|built\s+and\s+launched|moving\s+spreadsheet\s+workflows?\s+into\s+web|"
     r"triển\s+khai\s+(?:hệ\s+thống|phần\s+mềm)|vận\s+hành\s+hệ\s+thống|hệ\s+thống\s+quản\s+lý\s+doanh\s+nghiệp|"
     r"hỗ\s+trợ\s+kỹ\s+thuật|production\s+deployment)\b)",
