@@ -270,7 +270,7 @@
   "roles": {
     "Backend": ["Backend", "Back-end", "Backend Developer", "Backend Engineer", "Lập trình viên Backend", "Server-side"],
     "Frontend": ["Frontend", "Front-end", "Frontend Developer", "Frontend Engineer", "Lập trình viên Frontend", "UI Developer"],
-    "Fullstack": ["Fullstack", "Full-stack", "Fullstack Developer", "Fullstack Engineer"],
+    "Fullstack": ["Fullstack", "Full-stack", "Fullstack Developer", "Fullstack Engineer", "Full-stack Developer", "Full-stack Engineer"],
     "Data Analyst": ["Data Analyst", "Business Intelligence", "BI Analyst", "Phân tích dữ liệu"],
     "Data Engineer": ["Data Engineer", "Kỹ sư dữ liệu"],
     "Data Scientist": ["Data Scientist", "AI Engineer", "Machine Learning Engineer", "ML Engineer", "Kỹ sư AI"],
@@ -296,7 +296,7 @@
     "college": {
       "rank": 2,
       "label": "Cao đẳng",
-      "aliases": ["cao đẳng", "college", "associate degree"]
+      "aliases": ["cao đẳng", "college", "associate degree", "advanced diploma", "higher diploma", "diploma", "cđ"]
     },
     "master": {
       "rank": 4,

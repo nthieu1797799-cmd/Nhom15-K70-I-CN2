@@ -210,6 +210,14 @@
     {"query": "Có tinh thần trách nhiệm và đúng giờ trong giảng dạy", "evidence": "Đúng giờ và có trách nhiệm cao trong công việc", "section": "skills", "label": 1},
     {"query": "Tư vấn và chăm sóc khách hàng doanh nghiệp", "evidence": "Tư vấn sản phẩm và hỗ trợ giải đáp thắc mắc khách hàng B2B", "section": "experience", "label": 1},
     {"query": "Lập báo cáo tài chính và hạch toán sổ sách", "evidence": "Kế toán tổng hợp 2 năm sử dụng MISA lập báo cáo thuế và tài chính", "section": "experience", "label": 1},
+    {"query": "Có kiến thức nền tảng về công nghệ thông tin và phần mềm", "evidence": "FPT Aptech, Advanced Diploma in Software Engineering, GPA 90/100", "section": "education", "label": 1},
+    {"query": "Có kiến thức nền tảng về công nghệ thông tin và phần mềm", "evidence": "Full-stack Engineer with about two years of experience building internal operations platforms with Next.js, React, FastAPI and PostgreSQL", "section": "summary", "label": 1},
+    {"query": "Có kinh nghiệm triển khai phần mềm hoặc làm việc với các hệ thống quản lý doanh nghiệp", "evidence": "Internal platform for a gold & diamond jewelry manufacturer | Next.js, TypeScript, PostgreSQL, Supabase", "section": "experience", "label": 1},
+    {"query": "Có kinh nghiệm triển khai phần mềm hoặc làm việc với các hệ thống quản lý doanh nghiệp", "evidence": "Built the admin CRM for products and orders, with shipment tracking for GHN, GHTK, J&T and Ninja Van", "section": "experience", "label": 1},
+    {"query": "Có kinh nghiệm triển khai phần mềm hoặc hệ thống doanh nghiệp", "evidence": "On-premise agentic AI platform for enterprises using FastAPI, n8n and RAGFlow", "section": "experience", "label": 1},
+    {"query": "Có kỹ năng giao tiếp, phối hợp và làm việc nhóm tốt", "evidence": "Built and launched the consumer app and admin panel, growing Phase 1 to 500+ registered users; worked with BAs on requirements and UAT", "section": "experience", "label": 1},
+    {"query": "Chủ động, ham học hỏi, có tinh thần trách nhiệm", "evidence": "Turns spreadsheet-driven work into web tools teams actually use, and owns delivery end to end", "section": "summary", "label": 1},
+    {"query": "Có tư duy logic, khả năng phân tích và giải quyết vấn đề", "evidence": "Moving spreadsheet workflows into web forms with approvals and dashboards for 30-80 staff, cutting processing time by about 50-70%", "section": "experience", "label": 1},
     {"query": "Lý", "evidence": "CẨM TÚ", "section": "other", "label": 0},
     {"query": "Hóa", "evidence": "CẨM TÚ", "section": "other", "label": 0},
     {"query": "Anh", "evidence": "CẨM TÚ", "section": "other", "label": 0},
@@ -239,6 +247,14 @@
     {"query": "Kinh nghiệm làm việc với Kubernetes cluster", "evidence": "Đúng giờ", "section": "skills", "label": 0},
     {"query": "Kỹ năng sử dụng phần mềm Revit kiến trúc", "evidence": "Ba năm học sinh xuất sắc", "section": "awards", "label": 0},
     {"query": "Kinh nghiệm giảng dạy môn Hóa học lớp 12", "evidence": "Giải Nhì môn Lịch sử tỉnh Hưng Yên năm học 2022", "section": "awards", "label": 0},
-    {"query": "Biết tiếng Nhật N2 giao tiếp", "evidence": "Điểm xét tuyển 26,7 khối A01", "section": "education", "label": 0}
+    {"query": "Biết tiếng Nhật N2 giao tiếp", "evidence": "Điểm xét tuyển 26,7 khối A01", "section": "education", "label": 0},
+    {"query": "Có kinh nghiệm vận hành máy CNC và gia công cơ khí", "evidence": "Full-stack Engineer building internal web applications with Next.js, FastAPI and PostgreSQL", "section": "experience", "label": 0},
+    {"query": "Có chứng chỉ hành nghề bác sĩ đa khoa", "evidence": "FPT Aptech, Advanced Diploma in Software Engineering, GPA 90/100", "section": "education", "label": 0},
+    {"query": "Kinh nghiệm lập báo cáo kiểm toán tài chính ngân hàng", "evidence": "Built the storefront with categories, best sellers, combos, promotions and customer accounts", "section": "experience", "label": 0},
+    {"query": "Thành thạo thiết kế kết cấu bê tông cốt thép bằng AutoCAD", "evidence": "Implemented RAGFlow retrieval with self-hosted LLMs and FastAPI async pipelines", "section": "experience", "label": 0},
+    {"query": "Có kinh nghiệm giảng dạy tiếng Nhật cho học sinh THPT", "evidence": "Vietnamese (native) · English (TOEIC 650)", "section": "education", "label": 0},
+    {"query": "Kinh nghiệm tuyển dụng nhân sự và tính lương bảo hiểm xã hội", "evidence": "Secured payments and identity with PostgreSQL ledgers and locking, idempotent PayOS webhooks", "section": "experience", "label": 0},
+    {"query": "Có chứng chỉ lái xe tải hạng C", "evidence": "Built job tracking for the Production and Design departments in real time", "section": "experience", "label": 0},
+    {"query": "Kinh nghiệm quản lý bếp trưởng nhà hàng khách sạn 5 sao", "evidence": "Built agents for cheque, receipt and business-card extraction on n8n and FastAPI", "section": "experience", "label": 0}
   ]
 }

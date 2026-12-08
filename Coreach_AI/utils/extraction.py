@@ -209,7 +209,8 @@ IN_PROGRESS_EDUCATION_PATTERNS = re.compile(
 )
 
 GRADUATED_EDUCATION_PATTERNS = re.compile(
-    r"(?:\b(?:đã\s+tốt\s+nghiệp|tốt\s+nghiệp|graduated|cử\s+nhân|kỹ\s+sư|thạc\s+sĩ|tiến\s+sĩ|bachelor|master|phd)\b)",
+    r"(?:\b(?:đã\s+tốt\s+nghiệp|tốt\s+nghiệp|graduated|cử\s+nhân|kỹ\s+sư|thạc\s+sĩ|tiến\s+sĩ|"
+    r"bachelor|master|phd|advanced\s+diploma|higher\s+diploma|diploma|associate\s+degree)\b)",
     re.IGNORECASE,
 )
 
@@ -262,11 +263,17 @@ def _compiled_matchers() -> dict[str, Any]:
     skill_patterns: list[tuple[str, str, re.Pattern[str]]] = []
     for canonical, info in taxonomy.get("skills", {}).items():
         for alias in info.get("aliases", []):
-            flags = 0 if False else re.IGNORECASE
-            pattern = re.compile(
-                rf"(?<![A-Za-z0-9_À-ỹ.]){re.escape(alias)}(?![A-Za-z0-9_À-ỹ])",
-                flags,
-            )
+            flags = re.IGNORECASE
+            if alias.casefold() == "học máy":
+                pattern = re.compile(
+                    rf"(?<![A-Za-z0-9_À-ỹ.])(?<!khoa\s){re.escape(alias)}(?!\s+tính)(?![A-Za-z0-9_À-ỹ])",
+                    flags,
+                )
+            else:
+                pattern = re.compile(
+                    rf"(?<![A-Za-z0-9_À-ỹ.]){re.escape(alias)}(?![A-Za-z0-9_À-ỹ])",
+                    flags,
+                )
             skill_patterns.append((alias, canonical, pattern))
         for alias in info.get("case_sensitive_aliases", []):
             pattern = re.compile(
@@ -342,12 +349,15 @@ def extract_roles(text: str) -> list[str]:
     return list(dict.fromkeys(role for _, role in hits))
 
 
-def extract_education_level(text: str) -> tuple[str | None, int]:
-    """Trả (mã trình độ học vấn, cấp bậc số) nếu câu nêu bằng cấp."""
+def extract_education_level(text: str, *, prefer_lowest: bool = False) -> tuple[str | None, int]:
+    """Trả (mã trình độ học vấn, cấp bậc số) nếu câu nêu bằng cấp; JD dùng mức tối thiểu (vd Cao đẳng/Đại học -> college)."""
+    hits: list[tuple[str, int]] = []
     for _, level_id, rank, pattern in _compiled_matchers()["education"]:
         if pattern.search(text):
-            return level_id, rank
-    return None, 0
+            hits.append((level_id, rank))
+    if not hits:
+        return None, 0
+    return min(hits, key=lambda item: item[1]) if prefer_lowest else max(hits, key=lambda item: item[1])
 
 
 def get_related_skills(target_skill: str) -> list[str]:
@@ -505,7 +515,7 @@ def _split_and_or_clause(
 ) -> JDRequirement:
     """Tách nhóm AND/OR nếu một mệnh đề chứa nhiều nhánh điều kiện (BR-JD-02)."""
     months = _extract_duration_months(clause)
-    edu_level, _ = extract_education_level(clause)
+    edu_level, _ = extract_education_level(clause, prefer_lowest=True)
     skills = extract_skills(clause)
     roles = extract_roles(clause)
     score_metrics = extract_score_metrics(clause)
@@ -520,7 +530,7 @@ def _split_and_or_clause(
             p_scores = extract_score_metrics(part)
             p_skills = extract_skills(part)
             p_roles = extract_roles(part)
-            p_edu, _ = extract_education_level(part)
+            p_edu, _ = extract_education_level(part, prefer_lowest=True)
             p_cert = bool(CERTIFICATION_CUE_PATTERNS.search(part)) or (is_cert and bool(p_skills))
             p_prof = "proficient" if (PROFICIENCY_REQUIRED_PATTERNS.search(part) or proficiency) else None
             if p_scores and p_scores[0][1] is not None:
@@ -1404,7 +1414,7 @@ def parse_cv_structured(
             })
         elif current_section == "other":
             level_id, rank = extract_education_level(line_text)
-            if level_id and any(k in folded_line for k in ("bang", "tot nghiep", "dai hoc", "hoc vien", "cu nhan", "ky su", "thac si", "bachelor", "master", "degree")):
+            if level_id and any(k in folded_line for k in ("bang", "tot nghiep", "dai hoc", "cao dang", "hoc vien", "cu nhan", "ky su", "thac si", "bachelor", "master", "degree", "diploma", "college")):
                 is_in_prog = bool(
                     pending_in_progress
                     or (IN_PROGRESS_EDUCATION_PATTERNS.search(line_text) and not GRADUATED_EDUCATION_PATTERNS.search(line_text))

@@ -17,7 +17,9 @@ from utils.extraction import (
     _canonical_key_for_leaf,
     _line_spans,
     _split_and_or_clause,
+    extract_education_level,
     extract_roles,
+    extract_score_metrics,
     extract_skills,
     normalize_text,
     parse_cv_structured,
@@ -218,7 +220,9 @@ QUY TẮC LỌC JD:
   - LOẠI BỎ vào `jd_filtered_out`: khẩu hiệu marketing ("Học mọi lúc", "Tiến bộ mỗi ngày", "Không lo bỏ lỡ bài"), nút CTA ("Đăng ký ngay hôm nay"), chính sách thanh toán/hủy lịch/bộ phận chăm sóc học viên, quyền lợi/phúc lợi, giới thiệu công ty, và các chi tiết đóng gói dịch vụ cho học viên khó kiểm chứng trực tiếp trên CV (như thời lượng 50-60 phút/buổi, việc học viên tự chọn số buổi mỗi tuần).
   - GIỮ LẠI vào `jd_kept_criteria`: các tiêu chí năng lực thực sự có thể đối chiếu với CV ứng viên rút ra từ poster (ví dụ: vị trí & hình thức làm việc "Gia sư Online 1 kèm 1" với `priority: "required"`; các môn giảng dạy dùng `logic: "or"`, `priority: "required"` và ghi tên môn đầy đủ chuẩn tiếng Việt trong `options` như `["Toán học", "Vật lý", "Hóa học", "Tiếng Anh"]` thay vì viết tắt "Lý", "Hóa", "Anh"; đối tượng/cấp lớp "Dạy học sinh lớp 1 - 12" với `priority: "preferred"`; khả năng sắp xếp lịch dạy linh hoạt nếu phù hợp).
 - Với `standard_jd`: giữ nguyên chính xác các yêu cầu kỹ năng, ngưỡng kinh nghiệm (tháng/năm), bằng cấp, chứng chỉ, điểm ngoại ngữ; lọc bỏ phần lương thưởng, phúc lợi, giới thiệu công ty, câu "không yêu cầu kinh nghiệm/bằng cấp".
-- Khi một tiêu chí có nhiều lựa chọn thay thế (ví dụ danh sách môn học "Toán, Lý, Hóa, Anh" hoặc "AWS hoặc Azure"), đặt `logic: "or"` và liệt kê tên đầy đủ chuẩn vào `options` (ví dụ `["Toán học", "Vật lý", "Hóa học", "Tiếng Anh"]`). Nếu bắt buộc đồng thời nhiều kỹ năng thì đặt `logic: "and"`. Nếu là một tiêu chí đơn thì đặt `logic: "single"` và `options: []`.
+- Với yêu cầu học vấn/bằng cấp (kể cả khi liệt kê nhiều chuyên ngành như "Tốt nghiệp Cao đẳng/Đại học chuyên ngành CNTT, Khoa học máy tính, Hệ thống thông tin..."): luôn đặt `category: "education"`, `logic: "single"`, `options: []` (KHÔNG tách tên chuyên ngành thành `options`).
+- Chỉ đặt `logic: "or"` hoặc `"and"` kèm `options` cho danh sách kỹ năng, công cụ, môn học hoặc chứng chỉ cụ thể (ví dụ `["Toán học", "Vật lý", "Hóa học", "Tiếng Anh"]`, `["AWS", "Azure"]`). KHÔNG xé nhỏ câu mô tả kiến thức chung, kinh nghiệm chung hoặc kỹ năng mềm thành nhiều cụm 2 từ — giữ nguyên `logic: "single"` và `options: []`.
+- Các câu kỹ năng mềm/thái độ chung khó kiểm chứng tuyệt đối trên CV kỹ thuật (ví dụ "Có tư duy logic, khả năng phân tích và giải quyết vấn đề", "Giao tiếp, phối hợp và làm việc nhóm tốt", "Chủ động, ham học hỏi, có tinh thần trách nhiệm"): đặt `priority: "preferred"` trừ khi dòng JD ghi rõ chữ "bắt buộc".
 
 QUY TẮC LỌC CV:
 - Giữ trong `cv_kept_items`:
@@ -687,6 +691,19 @@ _SUBJECT_OPTION_ALIASES = {
 }
 
 
+_EXPLICIT_MANDATORY_CUE_RE = re.compile(
+    r"\b(?:bắt\s+buộc|bat\s+buoc|must\s+have|mandatory|required)\b",
+    re.IGNORECASE,
+)
+
+_GENERIC_SOFT_SKILL_REQ_RE = re.compile(
+    r"\b(?:tư\s+duy\s+logic|giải\s+quyết\s+vấn\s+đề|giao\s+tiếp|làm\s+việc\s+nhóm|phối\s+hợp|"
+    r"chủ\s+động|ham\s+học\s+hỏi|tinh\s+thần\s+trách\s+nhiệm|chịu\s+áp\s+lực|cẩn\s+thận|trung\s+thực|"
+    r"teamwork|communication|problem[\s\-]+solving|proactive|eager\s+to\s+learn|self[\s\-]+motivated)\b",
+    re.IGNORECASE,
+)
+
+
 def _canonicalize_option(option: str) -> str:
     """Chuẩn hóa tên viết tắt môn học đơn âm tiết (Toán/Lý/Hóa/Anh) sang tên chuẩn để khớp chính xác từ điển."""
     cleaned = " ".join(str(option or "").split()).strip(" -•*.,;:")
@@ -705,8 +722,30 @@ def _build_requirement_from_filtered_item(
     priority = item["priority"]
     logic = item["logic"]
     options = [_canonicalize_option(opt) for opt in (item.get("options") or []) if str(opt or "").strip()]
+    source_quote = str(item.get("source_quote") or req_text)
 
-    if logic in {"or", "and"} and len(options) >= 2:
+    # Bảo vệ yêu cầu học vấn/bằng cấp: không tách chuyên ngành thành nhóm OR kỹ năng làm mất kiểm tra bậc học.
+    edu_level, _ = extract_education_level(req_text, prefer_lowest=True)
+    score_metrics = extract_score_metrics(req_text)
+    if category == "education" and edu_level is not None and not score_metrics:
+        req = JDRequirement(
+            requirement_id=req_id,
+            category="education",
+            priority=priority,
+            operator="degree_min",
+            raw_text=req_text,
+            expected_value=edu_level,
+            source_evidence_ids=[ev_id],
+            classification="requirement",
+            user_note=item.get("reason", ""),
+        )
+        req.canonical_key = _canonical_key_for_leaf(req)
+        return req
+
+    # Chỉ tách nhánh AND/OR khi ít nhất 2 phương án ánh xạ tới thực thể chuẩn (kỹ năng/vai trò trong taxonomy),
+    # tránh xé nhỏ câu kiến thức chung hoặc kỹ năng mềm tiếng Việt thành các cụm 2 từ mất ngữ cảnh.
+    structured_opt_count = sum(1 for opt in options if extract_skills(opt) or extract_roles(opt))
+    if logic in {"or", "and"} and len(options) >= 2 and structured_opt_count >= 2:
         children: list[JDRequirement] = []
         for idx, opt in enumerate(options, start=1):
             opt_skills = extract_skills(opt)
@@ -745,10 +784,21 @@ def _build_requirement_from_filtered_item(
     parsed_req = _split_and_or_clause(req_text, req_id, priority, ev_id, "requirement")
     # Giữ operator và nhóm chuẩn cho tiêu chí vai trò/ngưỡng (vd vai trò Gia sư luôn thuộc nhóm experience),
     # chỉ áp dụng category do AI đề xuất cho điều kiện văn bản tự do chưa ánh xạ role/skill.
-    if parsed_req.operator == "has" and not parsed_req.role_id:
+    if parsed_req.operator == "has" and not parsed_req.role_id and not parsed_req.skill_id:
         parsed_req.category = category
     if priority != "unspecified":
         parsed_req.priority = priority
+    # Kỹ năng mềm/thái độ chung không có từ khóa 'bắt buộc' không nên khóa cứng Mandatory Gate.
+    if (
+        parsed_req.operator == "has"
+        and not parsed_req.skill_id
+        and not parsed_req.role_id
+        and parsed_req.category == "skills"
+        and parsed_req.priority == "required"
+        and _GENERIC_SOFT_SKILL_REQ_RE.search(req_text)
+        and not _EXPLICIT_MANDATORY_CUE_RE.search(source_quote)
+    ):
+        parsed_req.priority = "preferred"
     parsed_req.user_note = item.get("reason", "")
     return parsed_req
 

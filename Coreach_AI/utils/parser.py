@@ -54,6 +54,7 @@ SECTION_HEADINGS = {
     },
     "skills": {
         "skills", "technical skills", "key skills", "core competencies",
+        "skills and languages", "skills & languages",
         "soft skills", "hard skills", "ky nang", "ki nang",
         "ky nang chuyen mon", "ki nang chuyen mon", "ky nang mem", "ki nang mem",
         "cong nghe su dung",
@@ -62,7 +63,13 @@ SECTION_HEADINGS = {
         "experience", "work experience", "professional experience",
         "employment history", "work history", "kinh nghiem", "kinh nghiem lam viec",
     },
-    "education": {"education", "academic background", "hoc van", "trinh do hoc van"},
+    "education": {
+        "education", "academic background", "hoc van", "trinh do hoc van",
+        "education and languages", "education & languages",
+        "education and certifications", "education & certifications",
+        "hoc van va ngoai ngu", "hoc van & ngoai ngu",
+        "hoc van va chung chi", "hoc van & chung chi",
+    },
     "projects": {"projects", "personal projects", "academic projects", "du an", "du an ca nhan", "du an tieu bieu"},
     "certifications": {"certifications", "certificates", "licenses", "chung chi", "bang cap chung chi"},
     "awards": {

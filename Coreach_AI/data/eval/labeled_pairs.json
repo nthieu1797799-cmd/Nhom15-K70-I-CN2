@@ -522,5 +522,24 @@
       {"key": "grade_1_to_12_vn", "status": "partial", "priority": "preferred", "tag": "domain_bridge"},
       {"key": "english_a01_academic", "status": "partial", "priority": "preferred", "tag": "exam_block_context"}
     ]
+  },
+  {
+    "pair_id": "EV-35",
+    "split": "test",
+    "language": "cross",
+    "industry": "it",
+    "seniority": "mid",
+    "jd_text": "Yêu cầu ứng viên:\n- Bắt buộc: Tốt nghiệp Cao đẳng/Đại học chuyên ngành CNTT, Khoa học máy tính, Hệ thống thông tin hoặc các ngành liên quan.\n- Bắt buộc: Có kiến thức nền tảng về công nghệ thông tin và phần mềm.\n- Ưu tiên: Có khả năng đọc hiểu tài liệu tiếng Anh.\n- Ưu tiên: Có kinh nghiệm triển khai phần mềm, hỗ trợ kỹ thuật hoặc làm việc với các hệ thống quản lý doanh nghiệp.\n- Ưu tiên: Có kỹ năng giao tiếp, phối hợp và làm việc nhóm tốt.\n- Ưu tiên: Có kinh nghiệm vận hành máy CNC 5 trục.",
+    "cv_text": "PROFILE\nFull-stack Engineer with about two years of experience building internal operations platforms and owns delivery end to end.\nEXPERIENCE\nFull-stack Engineer | Hung Thinh BTJ Co., Ltd. | Oct 2026 - Present\n• Internal platform for a gold & diamond jewelry manufacturer | Next.js, TypeScript, PostgreSQL, Supabase\n• Built and launched the consumer app and admin panel; worked with BAs on requirements and UAT.\n• Built the admin CRM for products and orders, with shipment tracking.\nTECHNICAL SKILLS\nLanguages: TypeScript, JavaScript, Python, SQL\nEDUCATION AND LANGUAGES\nFPT Aptech, Advanced Diploma in Software Engineering, GPA 90/100 (2023 - 2025)\nVietnamese (native) · English (TOEIC 650)",
+    "extraction_incomplete": false,
+    "expected_mandatory_gate": "pass",
+    "expected_requirements": [
+      {"key": "college_diploma_it", "status": "matched", "priority": "required", "tag": "education"},
+      {"key": "it_foundation_cross", "status": "matched", "priority": "required", "tag": "domain_bridge"},
+      {"key": "english_reading", "status": "matched", "priority": "preferred", "tag": "skill"},
+      {"key": "enterprise_deploy_cross", "status": "matched", "priority": "preferred", "tag": "domain_bridge"},
+      {"key": "teamwork_cross", "status": "partial", "priority": "preferred", "tag": "domain_bridge"},
+      {"key": "cnc_hard_neg_cross", "status": "not_found", "priority": "preferred", "tag": "hard_negative_semantic"}
+    ]
   }
 ]

@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "trained_at_utc": "2026-12-07T15:21:16+00:00",
+  "trained_at_utc": "2026-12-08T06:14:26+00:00",
   "model_path": "D:\\Nhom15-K70-I-CN2-1\\Coreach_AI\\data\\models\\relevance_models.joblib",
   "thresholds": {
     "jd_noise_prob_threshold": 0.72,
@@ -87,15 +87,15 @@
     "semantic_calibrator": {
       "name": "semantic_match_calibrator",
       "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-      "total_pairs": 53,
-      "positive_pairs": 23,
-      "negative_pairs": 30,
+      "total_pairs": 69,
+      "positive_pairs": 31,
+      "negative_pairs": 38,
       "hard_negatives_above_old_threshold_055": 10,
-      "cv5_f1_mean": 0.9818,
-      "cv5_f1_std": 0.0364,
-      "fit_f1": 1.0,
-      "fit_precision": 1.0,
-      "fit_recall": 1.0
+      "cv5_f1_mean": 0.9177,
+      "cv5_f1_std": 0.053,
+      "fit_f1": 0.9677,
+      "fit_precision": 0.9677,
+      "fit_recall": 0.9677
     }
   }
 }

@@ -37,7 +37,7 @@ from utils.policy import (
     STATUS_LABELS_VI,
     STATUS_VALUES,
 )
-from utils.relevance_features import has_domain_bridge
+from utils.relevance_features import has_domain_bridge, has_strong_domain_match
 from utils.relevance_model import evaluate_semantic_pair_calibrated
 from utils.scoring import score_criteria
 
@@ -900,8 +900,23 @@ def _evaluate_leaf(
                 "similarity": 1.0,
             }
 
-    # 5a. Kiểm tra cầu nối miền xác thực (vd lớp 1-12 <-> kinh nghiệm dạy THCS/THPT; lịch linh hoạt <-> linh hoạt).
-    sec_priority = {"experience": 4, "projects": 3, "education": 2, "skills": 2, "awards": 1, "certifications": 1}
+    # 5a. Kiểm tra cầu nối miền xác thực (vd CNTT/triển khai hệ thống song ngữ; lớp 1-12 <-> THCS/THPT; lịch linh hoạt).
+    sec_priority = {"experience": 5, "projects": 4, "education": 3, "summary": 3, "skills": 2, "awards": 1, "certifications": 1}
+    strong_hits = [ev for ev in positive_cv_evs if has_strong_domain_match(req.raw_text, ev.quote, ev.section)]
+    if strong_hits:
+        strong_hits.sort(key=lambda ev: (sec_priority.get(ev.section, 0), len(ev.quote)), reverse=True)
+        top_strong = strong_hits[0]
+        return {
+            "status": "matched",
+            "evidence_ids": [top_strong.evidence_id],
+            "evidence": top_strong.quote,
+            "reason_code": "MATCHED_DOMAIN_EQUIVALENCE",
+            "explanation": (
+                f"CV có bằng chứng chuyên môn trực tiếp đáp ứng yêu cầu ('{top_strong.quote}')."
+            ),
+            "similarity": None,
+        }
+
     bridge_hits = [ev for ev in positive_cv_evs if has_domain_bridge(req.raw_text, ev.quote)]
     if bridge_hits:
         bridge_hits.sort(key=lambda ev: (sec_priority.get(ev.section, 0), len(ev.quote)), reverse=True)
