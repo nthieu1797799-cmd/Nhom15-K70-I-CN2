@@ -79,3 +79,41 @@ st.divider()
 st.subheader("Comments")
 for comment in result.get("comments", []):
     st.write(f"- {comment}")
+
+#10:48pm 12/02/2026
+st.divider()
+st.subheader("Nhận xét theo tiêu chuẩn STAR")
+
+if result.get("star_feedback"):
+    star = result["star_feedback"]
+    
+    # Hiển thị 2 cột
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        with st.container(border=True):
+            st.markdown("### S - Situation (Bối cảnh)")
+            st.write(f"**Đánh giá:** {star['situation']['status']}")
+            st.write(f"**Nhận xét:** {star['situation']['comment']}")
+            st.info(f"**Gợi ý:** {star['situation']['suggestion']}")
+            
+        with st.container(border=True):
+            st.markdown("### A - Action (Hành động)")
+            st.write(f"**Đánh giá:** {star['action']['status']}")
+            st.write(f"**Nhận xét:** {star['action']['comment']}")
+            st.info(f"**Gợi ý:** {star['action']['suggestion']}")
+
+    with col2:
+        with st.container(border=True):
+            st.markdown("### T - Task (Nhiệm vụ)")
+            st.write(f"**Đánh giá:** {star['task']['status']}")
+            st.write(f"**Nhận xét:** {star['task']['comment']}")
+            st.info(f"**Gợi ý:** {star['task']['suggestion']}")
+            
+        with st.container(border=True):
+            st.markdown("### R - Result (Kết quả)")
+            st.write(f"**Đánh giá:** {star['result']['status']}")
+            st.write(f"**Nhận xét:** {star['result']['comment']}")
+            st.info(f"**Gợi ý:** {star['result']['suggestion']}")
+else:
+    st.warning("Chưa có dữ liệu phân tích STAR.")

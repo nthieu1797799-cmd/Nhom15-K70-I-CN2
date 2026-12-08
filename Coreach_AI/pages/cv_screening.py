@@ -61,17 +61,23 @@ if st.button("Analyze", use_container_width=True):
                 reference = load_reference(model)
                 result = analyze_cv(cv_text, model, reference)
             with st.spinner("Writing comments..."):
-                result["comments"] = generate_comments(result, cv_text)
+                ai_feedback = generate_comments(cv_text)
+                result["star_feedback"] = ai_feedback["star_feedback"]
         except Exception as e:
             st.error("Analysis failed. Make sure MySQL is running in XAMPP and the cv_db database exists.")
             st.caption(str(e))
             st.stop()
-
+        # Lưu kết quả (thêm star_feedback vào result)
         save_cv_result(result, result["field"], cv_file.name)
 
         st.success("Analysis complete.")
         st.metric("Overall score", f"{result['total']}/100")
         st.write(f"Detected field: **{result['field']}**")
-        for comment in result["comments"]:
-            st.write(f"- {comment}")
+        
+        # Hiển thị tóm tắt nhận xét STAR ngay tại trang Screening (nếu có)
+        if result.get("star_feedback"):
+            st.info("Hệ thống đã phân tích CV của bạn theo tiêu chuẩn STAR. Nhấn vào nút bên dưới để xem chi tiết.")
+        else:
+            st.warning("Không thể lấy nhận xét STAR từ AI lúc này.")
+            
         st.page_link("pages/cv_analysis.py", label="View CV Analysis →")
